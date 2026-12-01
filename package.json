@@ -1,6 +1,6 @@
 {
   "name": "dsh-xwide-annotation",
-  "version": "1.6.0",
+  "version": "1.7.15",
   "annotPro": {
     "upstream": "@changfenhuang/dsh-annotation",
     "upstreamVersion": "1.4.11",
@@ -79,7 +79,13 @@
       "zh": "选区批注 + 批注大纲 + 配色工作室"
     },
     "author": "X-WIDE",
-    "keywords": ["dsh-plugin", "annotation", "annotate", "selection", "outline"],
+    "keywords": [
+      "dsh-plugin",
+      "annotation",
+      "annotate",
+      "selection",
+      "outline"
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
