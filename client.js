@@ -4718,7 +4718,10 @@ window.__ModuleLoader__.load({
             var stHow = stRaw.how === '原文命中' ? '原文命中' : (stRaw.ok === true ? '官方加载命中' : '退回翻页链（慢）')
             stLine = '上次跳转 <b>' + (stRaw.ms / 1000).toFixed(2) + 's</b> · ' + stHow + '<br>'
           }
-          lf.innerHTML = 'dsh-xwide-annotation <b>v1.7.24</b> · 2026-12-01<br>'
+          // 2026-12-01 刀B（版本串三处打架）：这一行才是**真被渲染**的页脚；
+          //   L8529 的 ANN_FOOT_TEXT 常量从没上屏，改版本号只改这里。
+          //   数值以已发布的 git tag / package.json 为准（v1.7.15），不再手写高于发布的号。
+          lf.innerHTML = 'dsh-xwide-annotation <b>v1.7.15</b> · 2026-12-01<br>'
              + stLine
              + '适配 DeepSeek Harness <b>0.2.x</b>（实测 0.2.21 / Electron）<br>'
             + '原作者 <a href="https://github.com/omdsh-dev/dsh-annotation" target="_blank" rel="noreferrer">omdsh-dev（MIT）</a>'
