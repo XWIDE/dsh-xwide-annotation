@@ -1,28 +1,183 @@
+## v1.7.16 (2026-12-01) —— 已按用户指令回滚（代码当晚撤，功能未启用）
+- 「一次取全」运行时探针 probeBulk：asar 实测正规口 session/events（游标分页）挂在 /api/remote.mux WS 上、无现成 HTTP；插件不猜协议——扫到宿主句柄才调并按返回形状保守收数据，扫不到照实写 no-handle 回退 loadThrough 翻页链。
+- 接线：空闲 8s 自动先探快口；面板「后台补齐历史」按钮同样先快口后回退；结果落 localStorage dshap.bulkProbe；控制台 __dshapTextCache.probeBulk(cb)。
+- 判定器 _probe_bulk.py 3/3 PASS（无句柄诚实回退 / 假句柄收 2 条入缓存 / localStorage 落盘）；_probe_textcache.py T1-T3 PASS；_verify_all.py FAST/SLOW/D2/CLEAR_ISO 读数正常。
+- 语法闸 node --check exit 0；无 BOM；543,405 B；sha1=3cfadce0007c417d0bb4bc205b442e5ab420a520
+
 # Changelog
 
-## [1.7.0] - 2026-11-27 (大纲面板改版 + 清空可整批找回 + 自定义色可删可取消 + 跳转提速 + 到位当帧出标记)
+## [1.7.15] - 2026-12-01 (停用对话区插块，改成插件自己的本地阅读浮层)
+
+### 变更
+
+- 用户 m01813 截图判定「这个功能没有用」：那块副本被追加到会话最末（turn 取不到就 appendChild），他本来就在最底部，看着像凭空多一条假消息；而且只复制一句话，没让他看到整段。
+- 停用 `.dshap-flow-snap` 往宿主正文插块；点标注改成打开 `#dshap-reader` 浮层：本地文字块 + 前后各 8 条上下文 + 高亮被批注那句 + 【批注】，全程 0 往返。
+- 浮层底部常驻进度：「后台同步中/空闲 · 本地已攒 N 条」＋「后台补齐历史」按钮；「↦ 跳正文」保留，按需才惊动宿主。
+
+### 判定器
+
+- `_probe_reader.py`（新建）五项全绿：reader 存在/有宽高/挂 body 不在 #chat、mark=机器学习、seq 标签 3 条、`.dshap-flow-snap`=0、零宿主调用、Esc 关得掉。
+- `_probe_textcache.py` T2 判据随需求改（第2次）：由「对话区出现快照块」改判「打开本地阅读浮层且页面真看得见」。
+- `_probe_snapshot.py` C3 判据同步改为浮层；`_probe_harvest.py`、`_verify_all.py` 保持全绿。
+## [1.7.14] - 2026-11-30 (用户设计：定位只读本地文字块，后台静默补齐)
+
+### 用户原话（m01757）
+「只是去找那一块的时候，快速定位到一块的时候，先断开。弄完之后，走个进度条，让它连上，不就完了吗？那个连可以是后台看不到的，这样不就同步了吗？」
+
+### 改
+- 新增后台采集器 `harvestAll()`：按「当前最小 seq - 1」向宿主借上一页，每借一页就把 DOM 正文收进 IndexedDB；连续两页没有新内容即停。不滚页面、不改宿主数据、`stopHarvest()` 可随时停。
+- 宿主取页口收窄暴露为 `window.__dshapLoadThrough(seq)`（只读；拿不到返回 null，采集器据此停手）。
+- 页面稳定 8 秒后自动跑一次；`localStorage dshap.noHarvest=1` 可关；控制台 `__dshapTextCache.harvestAll()` 手动触发。
+- 修 `harvestAll` 运行中再次调用不给回调的挂死问题（判定器实测卡死）；补 `state()` / `blocks` / `low()` 读数。
+
+### 判定器（`_probe_harvest.py` 新建）
+- H1 连续借页 calls=5、count 3→18、low 3000→2985、stop=aborted；H2 到开头 stop=top；H3 无口子 stop=no-api pages=0；H4 假装加载 stop=no-progress pages=2；VERDICT=PASS、errs=[]。
+- 回归：`_probe_textcache.py` PASS（12ms）、`_probe_snapshot.py` PASS、`_verify_all.py` FAST 1.5s / SLOW 4.1s / D2 5.0s＋BAR_GONE＋会话隔离保持。
+
+### 否定证据
+- 采集靠宿主翻页，每页 1.2 秒节奏，长会话首次要几分钟才攒全；攒全之前远跳仍只靠建标快照，会如实提示「还没攒到」。
+
+### 这次没验到什么
+- 真机里 `session.loadThrough` 是否会被宿主「无进展页」判停、IndexedDB 跨重启是否保留 —— 无头夹具只能造假口子，没有真机读数。
+## [1.7.13] - 2026-11-30 (本地全文缓存：点标注＝本地查字符串，0 往返，11ms 上屏)
+
+### 改（用户 m01569「现在只做看＋定位这一件事，先把缓存和跳转跑通，工具调用和 @ 一律先不接」）
+- 新增「本地全文缓存 v1」：把 `[data-chat-anchor-key]` 行的正文按 seq 抠下来，内存 + IndexedDB 双写；MutationObserver ＋ 2 秒定时扫，宿主每翻一页顺带收进来；暴露 `window.__dshapTextCache.find(原文)`。
+- 点标注改为先查本地缓存：命中就直接用缓存里的整段原文渲染并高亮（`annSnapOverrideText`），状态行写明「本地全文命中（缓存第 N 条）· Xms · 0 往返」。
+- 判定器 `_probe_textcache.py`：T1 缓存命中 `{count:3, hit:{seq:4, at:21, len:60}}`；T2 `cost_ms=13`、`snap_rects=1`、`snap_mark=机器学习`、状态行「本地全文命中（缓存第 4 条）· 11ms · 0 往返」；T3 `nav_called=null`（零宿主跳转）。VERDICT=PASS。
+- 回归：`_probe_snapshot.py` 六项 PASS（判据随需求同步改，第 1 次）；`_verify_all.py` FAST 1.5s / SLOW 4.1s / D2 5.0s＋BAR_GONE＋会话隔离保持。
+- 否定证据：缓存只覆盖「已看过/已翻过」的行；没到过的历史仍靠建标时存的 snap 兜底，首次远跳会提示「本地缓存里还没攒到」。
+
+## [1.7.12] - 2026-11-30 (C 方案真身：点标注＝把本地快照块插进对话区并瞬间滚过去)
+
+### 改 (用户 m01439「还是非常的卡，这个不是我期望的结果，C不能实现吗」)
+- 上一版把 C 做成了「在面板里看副本」——那不是用户说的 C。这一版改成：**点条目就把快照块插进对话正文区并 `scrollIntoView({block:'center'})` 滚到屏幕中间**，零网络往返。
+- 新增 `annSnapInFlow(it)`（`renderList` 内，`annFillDetail` 之后）：取 `snap`（没有就按原文回查盘上清单）→ 清掉旧的 `.dshap-flow-snap` → 找第一条 `data-chat-turn >= 本条 turn` 的行插在它前面（找不到就追加在最末）→ 那块自带横幅「本地快照 · 建标时存下的原样（0 秒，不走宿主加载）· 真实位置点面板里的「↦ 跳正文」」→ `mark` 高亮被批注那句 → `【批注】`。
+- React 重绘会清掉插入节点：补挂 2 秒（每 250ms 一次，`document.body.contains` 判定）。
+- 行点击状态行改为「已在对话区插入本地快照并滚过去了（0 往返，不等宿主）· 真实位置点上方「↦ 跳正文」」；折叠时顺手移除该块。
+- 真实位置仍只由 `↦ 跳正文` 负责（那一下才可能触发宿主加载）。
+
+### 判定器 (`_probe_snapshot.py`，六项全绿)
+```
+{"checks":{"A_turn_saved":true,"C1_snapshot_viewer":true,"B_local_expand_status":true,
+           "C2_local_only_no_host_call":true,"C3_flow_snapshot_in_chat":true,
+           "D_jumpbtn_uses_snapshot_turn":true},
+ "flowSnap":{"inPanel":false,"rects":1,"mark":"机器学习","len":113,"dist":53},
+ "viewer":{"src":"snapshot","len":68,"mark":"机器学习","hasNote":true,"rects":1},
+ "errs":[],"VERDICT":"PASS"}
+```
+`dist=53` ＝ 插入块中心距视口中心 53px（真的滚过去了）；`inPanel=false` ＝ 块在对话区不在面板里。
+
+### 没验到的
+- 真宿主里 React 是否会在我补挂窗口之后再清一次（2 秒后仍被清掉就只剩面板那份）。
+- `turn` 对不上时落点会偏（按「第一条 turn>=want」近似），真长会话里可能落在相邻一两轮处。
+
+## [1.7.11] - 2026-11-30 (C 方案：点条目本地渲染整段原文快照，零宿主往返 / 本会话内)
+
+### 改 (用户 m01283「不行，是不是只能走C方？但是C方案我也我的意思也是只针对快照，也只针对当前对话」)
+- **C·建标即存整段原文**：`captureAnchor` 记 `rowText`（该行 `textContent` 去空白，上限 4000 字）→ `saveAnnotation` 存进条目 `snap`；落盘/回灌两条路径都序列化 `snap`；老条目在目标行恰好挂出时按 `rowEl.textContent` 回填（没挂出就仍然只有被批注那一句）。
+- **C·本地渲染器** `annFillDetail(detail, it)`：点条目 → 清空详情 → 整段原文 + `<mark>` 高亮被批注那句 + `【批注】` + 上标编号，**不碰宿主、零往返**；面板条目常来自精简映射（无 snap），按原文回查盘上清单补一次。
+- **C·点击不再自动跳正文**：上一版点条目会顺手发起宿主跳转，那一下就是用户截图里那 50 次 `dsh-resource://api/api/chat?...&seq=N`（20 秒）。现在点条目只出快照，状态行写「本地快照（建标时存下的那一段）· 0 往返 · 要回到会话里的真实位置，点上方「↦ 跳正文」」；`↦ 跳正文` 仍是唯一会惊动宿主的入口，且优先用建标时记的 `turn`（日志「快照命中：这条标注建标时记的是第 N 轮」）。
+- 范围按用户定义：**只针对快照、只针对当前对话**，不跨会话。
+
+### 判定器 (`_probe_snapshot.py`，五项全绿)
+```
+{"checks":{"A_turn_saved":true,"C1_snapshot_viewer":true,"B_local_expand_status":true,
+           "C2_local_only_no_host_call":true,"D_jumpbtn_uses_snapshot_turn":true},
+ "viewer":{"src":"snapshot","len":68,"mark":"机器学习","hasNote":true,"rects":1},
+ "after_jump":{"nav":{"turn":1,"anchor":{"kind":"unloaded","seq":4}}},
+ "snapshot_log":["[annotation跳转] 快照命中：这条标注建标时记的是第 1 轮"],
+ "errs":[],"VERDICT":"PASS"}
+```
+回归：`_probe_navretry.py` R1 0.64s / R2 2.19s / R3 4.99s（gaveup_logs=1）；`_probe_turncontract.py` PASS 0.64s（turn=1 seq=4）；`_probe_loadthrough.py` ALL_PASS=True；`_verify_all.py` FAST 1.5s / SLOW 3.6s / D2 5.0s＋BAR_GONE=True＋CLEAR_ISO 隔离保持；`_smoke_cut30b.py` ERRS=[]。
+
+### 没验到的
+- 真机上「老标注（无 snap）" 只能看到被批注那一句」——夹具里老条目在行挂出时会回填，真宿主换 key 时可能永远回填不上。
+- 快照是副本：正文若被宿主重新生成/编辑，快照仍是建标时那一版（这正是 C 的定义，但对用户要讲清楚）。
+
+## [1.7.10] - 2026-11-30 (方案 A+B：建标时存快照 turn / 点条目先本地展开)
+
+### 改 (用户 m01089「先做 A+B，建标注时把 seq/turn 存下来，跳转先本地展开原文」)
+- **A·建标即存快照**：批注那一刻行一定在 DOM 里，顺手把轮次号 `turn` 从 `[data-chat-turn]` 读出来存进条目
+  （`dshap.items.<sid>` 每项新增 `turn`），并写一张 `dshap.turns` 映射表（锚键 → 轮次，上限 400 条）。
+  跳转时先查这张表（日志「快照命中：这条标注建标时记的是第 N 轮」），不再每次从 React 纤维里推断轮次。
+- **旧条目补齐**：恢复、装饰（`registerRestoredItems`）两条路径都会按行上的 `data-chat-turn` 回填 `turn`，
+  盘上没有 `turn` 的老条目照旧走纤维推断，不会更差。
+- **B·先本地展开**：点条目先当场渲染原文（来自盘上清单，0 延迟、不碰宿主），下方状态行写
+  「原文已在这里展开（本地，0 延迟）· 正在定位到正文…」；跳转没找到时改写
+  「宿主这次没把正文位置加载出来（已按 2 秒收手）· 上面这段就是原文，可直接看」，
+  不再让用户对着不动界面猜。
+
+### 判定器
+- 新增 `_probe_snapshot.py`：建标后盘上 `turn=1`、`dshap.turns={"4:assistant-step4:0":1}`；reload 后点条目
+  详情展开、状态行有字、宿主拿到的参数 `{turn:1, anchor:{kind:'unloaded',seq:4}}`、日志出现「快照命中」。
+  读数：`VERDICT=PASS`、`errs=[]`。
+- 回归：`_probe_loadthrough.py` ALL_PASS=True；`_probe_navretry.py` R1 0.63s / R2 2.19s / R3 5.0s；
+  `_verify_all.py` FAST 1.5s / SLOW 4.1s / D2 5.0s + BAR_GONE / CLEAR_ISO 隔离保持；`_smoke_cut30b.py` ERRS=[]。
+- 测试夹具补 `data-chat-turn`（与真宿主一致），否则建标时读不到轮次。
+
+## [1.7.9] - 2026-11-30 (按原文命中 + 跳转耗时上屏)
+
+### 改 (用户 m00902「还是慢呀，想法解决这个问题」)
+- **按原文落地**：锚键对不上时（旧标注键格式不同 / 宿主换了 key），不再只认 `data-chat-anchor-key`——
+  加载完成后按条目里存着的原文（前 24 字）在已挂行里再找一遍，找到就落地。旧版这种情况会空等 15 秒再翻几十页。
+- **耗时上屏**：面板页脚新增一行「上次跳转 X.XXs · 官方加载命中 / 原文命中 / 退回翻页链（慢）」，
+  读数写在 `localStorage['dshap.jumpStat']`，用户点一次就知道慢在哪一段，不必开控制台。
+- `hostNavJump._ltT0` 记录本次跳转起点，`ltLand` 落盘耗时。
+
+### 修 (用户 m01016「还是要很久……20 秒，然后才过去」＋后台截图)
+- 后台截图读数：一次跳转打出约 **50 条** `dsh-resource://api/api/chat?...&seq=N` **全部 404**，seq 从 8594 一路降到 1337
+  ＝宿主跳跃加载器**一页一页往回走到会话开头**。这就是那 20 秒。
+- 因此**整条全量兜底（`loadThrough(0)`）删除**：只按锚键 seq 发一次请求，永不传 0。
+- 新增**停滞判定**：已挂行数 1.6 秒没变化就立即收手（硬上限 4.2 秒），不再陪宿主走完整个历史。
+  读数：模拟「宿主加载永不返回」时收手时刻 **1.85s**（旧版＝走完 50 页，实测 20 秒）。
+
+## [1.7.8] - 2026-11-30 (秒到：不再空转一次加载，行一出现 60ms 内落地)
+
+### 改 (用户 m00856「我的意思是秒到，而不是卡在这里数半天，然后才过去」)
+- 目标行已在页面上时（同会话内跳 / 上次已加载到）**一次 `loadThrough` 都不烧**，直接交给直达路径：
+  日志「目标行已在页面上 → 不调 loadThrough，直接落地」。旧版不分青红皂白先加载一次，长会话就是白等几秒。
+- `seq` 取值改准：优先用轮次表里的真实 seq（`annResolveAnchor`），摸不到才退回锚键首个数字段；
+  旧版取「最长数字段」，猜大了会多翻一大段历史＝多等几秒。
+- 落地轮询 200ms → **60ms**（首个轮询也是 60ms），行一挂出基本当帧落地。
+- 干等上限 25s → **7s**：加载不动就立刻转快速翻页链，不再「卡在这里数半天」。进度条 400ms 就出，显示到 0.1s。
+- 判定器 `_probe_loadthrough.py` L1 t_s 0.53s、ALL_PASS=True；`_verify_all.py` FAST 1.5s / SLOW 4.1s / D2 5.0s / CLEAR_ISO 隔离保持。
+
+## [1.7.7] - 2026-11-30 (全量兜底加闸：长会话不再把整段历史拉进页面)
+
+### 修 (用户 m00776「还是很卡」→ 收窄 1.7.6 的全量兜底)
+- `hostNavJump` 二级兜底（`loadThrough(0)`＝加载到会话开头）原先无条件触发：长会话会把整段历史灌进页面，
+  加载期间与之后都变重。现在加闸：仅当当前已挂载 `[data-chat-anchor-key]` 行数 ≤120 才允许全量兜底，
+  否则只按锚键 seq 加载一次，未命中直接交回快速翻页链（一页一验，不把历史全塞进页面）。
+- 判定器 `_probe_loadthrough.py` 新增 L5（挂 200 行假行 → `calls=[4]`、日志「当前挂载 202 行 → 不做全量兜底（防卡）」，无 `loadThrough(seq=0)`）：
+  ALL_PASS=True（L1/L2/L3/L4/L5 全绿）。
+
+## [1.7.6] - 2026-11-30 (跳转改走宿主官方 loadThrough：两级加载 + 全量兜底)
 
 ### 修复
-- **「批注拼稿失败，消息将不带批注发送：isAutoAttach is not defined」**（用户截图点名这条红字）：根因＝「自动携带批注」开关函数 `isAutoAttach()` 定义在内层 IIFE（作用域到 `client.js:2815` 结束），而拼稿调用点在它外面（`client.js:3998`）→ 够不着就抛 ReferenceError，整条批注被静默丢掉。修法＝按本文件既有写法把开关挂到 `window.__dshapIsAutoAttach`（`client.js:1221`），调用点改走它并留兜底（取不到＝按默认「勾着」处理）。
-- **标记「都不显示了」+ 控制台刷屏**：到位后原本在同一帧内 `textContent=''` 拆掉重建，宿主重挂行 → 签名又变 → 再拆，自激。改成**下一帧只画一次 + `repaintArmed` 闸门防叠帧**（`client.js:2003-2025`），另留 250ms 兜底给刚挂载的行。诊断日志同步节流：只在「条目>0 而色块=0」（＝真画不出来）时打，每 3 秒最多一条（`client.js:3610`、`:3634`）。
-- **「恢复清空」只回一条**：根因＝「一键清空」把 `ui.quotes` 一起抹了，恢复时无据可回放。现在清空前把整批写入快照键 `clearBackupKey()`，「恢复清空(N)」按快照**整批回放**。
-- **大纲个别条目点了没反应**：跳转入口的 ✏/🗑 与大纲行统一 `pointerdown` + `click` 双绑（宿主侧偶发不吃 click）。
+- **重启后在长上下文里跳不回原位（用户原话「按你说的用 loadThrough 改」）**：不再由插件猜坐标，改为直接调宿主官方历史加载器 —— `ctx.sessions.scope(sid)` → `sessions.sessionOf(actx)` → `face.loadThrough(seq)`（宿主实现注释「Jump loader: page backwards until the window covers seq」，覆盖判据 `baseSeq <= seq` 即返回）。两级加载：先按锚键里的 seq 试（快，命中就不翻全量）；该级加载完目标行还没挂出就传 `0` 全量兜底（传 0 恒不满足覆盖判据 ⇒ 一路加载到会话开头，**不需要知道轮次号**）。行挂出后照旧 `jumpTo` 落地＋重绘标记；25 秒没加载完、或全量加载完仍无行 → 退回原翻页链；同一标注 6 秒内只试一次（`hostNavJump._ltDeadSk/_ltDeadAt`，修前实测 8 秒内重试 20 轮）。cut34 的 fiber 摸把手（turn + anchor{kind:'unloaded',seq}）与逐页翻页全部保留当兜底。
+- **CHANGELOG 顶部结构**：上一版条目误插在 `# Changelog` 标题之前，这里归位。
 
-### 新增
-- **「一键清空」/「恢复清空(N)」两颗胶囊分名并排**（原名含糊，用户原话「恢复全部」）：清空后按钮当场显示可找回的条数，点一下全回来。
-- **「添加批注」卡片色块就地右键删除**自定义色（双击兜底），提示语「hex（右键删除这颗自定义色）」（`client.js:2646-2667`）——原来删除入口只在 🎨 配色工作室面板里，卡片里删不掉。
-- **彩虹取色块本身右键＝取消当前生效色**（回到默认编号色），双击兜底（`client.js:2699`）；标题提示改成「点开取色盘，选完点『确定』；右键＝取消当前颜色」。
-- **大纲跳转提速**：滑动时长上限压到 300ms（`dur=Math.min(300, 70+span*0.08)`），落位探测间隔收紧到 60ms；到位即出标记，肉眼不等。
-- **页脚与浮卡页脚升 v1.7.0 · 2026-11-27，并注明适配 DeepSeek Harness 0.2.x**（实测 0.2.21 / Electron）（`client.js:1621`、`:2483`）。
+### 判定器
+- `_probe_loadthrough.py` 四例全绿（页面注入假宿主 `ctx.sessions`）：L1 首级命中 `loadThrough(4)` → calls=[4]、HIT@0.52s（<2.6s 线）；L2 首级空转 → 二级 `loadThrough(0)` → calls=[4,0]、HIT@0.79s；L3 宿主没暴露 loadThrough → 日志「宿主没暴露 session.loadThrough → 走旧链」；L4 两级都空转 → 单条「加载完但目标行没挂出 → 退回快速翻页链」、calls=[4,0]（无重试循环）。
+- 回归：`_probe_navretry.py` R1@0.63s / R2@2.18s / R3 退 B 链@4.98s；`_probe_turncontract.py` PASS@0.64s（把手收到 turn:1 + anchor{kind:'unloaded',seq:4}）；`_verify_all.py` FAST@1.5s / SLOW@4.1s / D2 到底消息＋条子消失 / 清除隔离保持；`_smoke_cut30b.py` 全绿零报错。
 
-### 版本与
-- `package.json:3` → `1.7.0`；`annotPro.publishedAs` → `npm dsh-xwide-annotation@1.7.0 (2026-11-27)`；`annotPro.addedFeatures` 追加 1.7.0 一条。
+## [1.7.5-cut34] - 2026-11-30 (跳转改用宿主真契约 turn + anchor{kind:'unloaded',seq})
 
-### 验证
-- `node --check client.js` → exit 0（运行副本与仓库副本同为 322705 B / SHA 前缀 `E72B4C7073`，逐字节相同）。
-- 存在性断言：卡片色块右键删 ✅／快照恢复 `clearBackupKey` ✅／跳转 `Math.min(300, 70…` ✅／下一帧画标记 `requestAnimationFrame(paintOnce)` ✅／诊断节流 ✅／`window.__dshapIsAutoAttach` 定义 1 次 ✅。
-- **未验证项（诚实记录）**：以上只验了盘上字节、语法闸与代码存在性；界面行为（跳转体感、标记是否当帧可见、右键是否被宿主吃掉、拼稿红字是否绝迹）需要重启后人工过一遍，本轮没有 DOM 级证据。刷屏的真根因也没有定位到，只是拆掉了最可疑的同帧拆建。
+### 修复
+- **重启后点「↦ 跳正文」仍然落不了地（用户原话「问题依旧，帮我找一下到底有没有更好的方法」）**：根治。宿主 pp.asar 真身：TurnRailItem = {turn, prompt, response, anchor: {kind:'unloaded',seq} | {kind:'loaded',key}}；
+avigateToTurn 落地靠 landJump → iewport.scrollToTurn(jump.turn)，**turn 传 null 永远落不了地**（旧版 {kind:'stale', seq}, turn:null 两个字段都错：kind 只认 loaded/unloaded）→ 于是整段历史静默翻完、再报「找不到」。现在新增 nnLadder()（从 React fiber 的 props/hook 链里摸出宿主 	urnOutline 投影：全日志每轮的 {turn,seq} 表，取最长那组，缓存 1.2s）＋ nnResolveAnchor(sk)（行锚键 → 轮次号；已挂窗口那几轮只有 key 没有 seq 时用「下一轮 seq」顶上）。ireNav 改为 
+avigateToTurn({turn, prompt:'', response:'', anchor:{kind:'unloaded', seq}})；摸不到轮次表就不再拿 turn=null 空翻，直接交回翻页链。判定器 _probe_turncontract.py：假 fiber 梯子 turn1/seq4 → 把手收到 {turn:1, anchor:{kind:'unloaded',seq:4}}、HIT@0.63s。回归 _probe_navretry.py R1@0.63s / R2@2.18s / R3 超时 1 条退 B 链@4.99s，_verify_all.py FAST@1.5s / SLOW@3.6s / D2 到底消息＋条子消失 / 清除隔离保持。
+## [1.7.5-cut33] - 2026-11-30 (刚重启时官方翻页把手没就绪 → 每 250ms 重试最多 2.5s)
 
+### 修复
+- **重启后立刻点「↦ 跳正文」走不进官方翻页链**：根因＝`hostNavJump` 摸宿主官方把手 `findHostNavigator()` 一次拿不到就当场 `return false`，直接掉进慢速 B 链（逐页翻页）甚至报「翻了 40 页还没找到」。刚重启时 React fiber 树常未就绪，把手普遍要 1~2s 才摸得到。现在改成：把手没就绪 → 进度条显示「官方翻页：正在唤起宿主加载…」＋每 250ms 重试，硬顶 2.5s；到点仍无才退回 B 链，且 `hostNavJump._gaveUp` 防重入循环（`client.js:3014+` fireNav/retryNav）。判定器 `_probe_navretry.py`（假把手三用例）：R1 就绪→官方链 HIT@0.64s；R2 延迟 1.4s 注入→重试链接管 HIT@2.19s（修前此处当场放弃）；R3 全程无把手→超时恰好 1 条、退 B 链 HIT@5.0s。回归 `_verify_all.py` FAST@1.5s / SLOW@4.1s / D2 到底消息＋条子消失 / 清除隔离保持；`_smoke_cut30b.py` 全绿零报错。
+
+## [1.7.5-cut32] - 2026-11-30 (重启后「跳正文」不再假报找不到 + 翻满40页进度条会收)
+
+### 修复
+- **重启过后点「↦ 跳正文」转半天最后说"找不到"（用户原话「你明明在打开，但是开了半天，最后你告诉我找不到……这是重启过后的问题」）**：根因＝翻页链 2400ms 无动静即判「已翻到最早」，而重启后宿主第一次拉历史普遍 >2.4s（fixture `?paged=1` 复现：2.6s 假报 ✗，内容 3.0s 才到）。现在认按钮状态：「加载更早」按钮 `disabled`＝宿主正在取页 → 继续等（硬顶 12s），按钮空闲且 2400ms 无动静才认到底（`client.js:2898+`）。判定器 `_probe_dual.py`：修前 SLOW=FAIL@2.6s，修后 HIT@4.1s；FAST 保持 HIT@1.5s。
+- **翻满 40 页后进度条永远卡在「⏳ …第 40 页」**：封顶分支只清计数不收条＝"开了半天没结果"的观感。现在当场显示「✗ 翻了 40 页还没找到这段原文（可能在别的对话里）」3 秒后自动收（`client.js` tries>=40 分支）。判定 `_verify_all.py [D2]`：5.0s 出 ✗、3.5s 后条子消失。
 
 ## [1.6.0] - 2026-10-30 (大纲钮与浮卡可拖动 + 自检角标勾选真生效 + 撤掉「记忆自动注入」勾选行)
 
@@ -272,3 +427,27 @@
 ## [1.3.17] - 2026-08-18
 ### 兼容性
 - **dsh 0.1.0-rc.7 适配核查（无需代码改动）**：Node half 为零依赖空实现、`client.js` 自包含，不依赖任何 `@deepseek-ai/*` 运行时包；`dsh.client.inject` 依赖的 `@deepseek-ai/dsh-client-runtime` / `@deepseek-ai/dsh-client-ui-conversation` 在 rc.7 契约不变；rc.7 conversation 新增 Safari textarea 修复不影响本插件依赖的 `data-composer-card` / `data-streaming` / `data-chat-flow` / `data-chat-anchor-key` / `data-time-hover-root` / `data-turn-tail` / `data-input-scroll` 等选择器；`npm run check` 通过，rc.7 全量 web 演练及线上健康检查通过。
+
+<!-- 以下 [1.7.0] 整段原本只存在于 GitHub main(412c944)，本机这条线没有；线性化时按「迁移不丢数据」原样补回 -->
+## [1.7.0] - 2026-11-27 (大纲面板改版 + 清空可整批找回 + 自定义色可删可取消 + 跳转提速 + 到位当帧出标记)
+
+### 修复
+- **「批注拼稿失败，消息将不带批注发送：isAutoAttach is not defined」**（用户截图点名这条红字）：根因＝「自动携带批注」开关函数 `isAutoAttach()` 定义在内层 IIFE（作用域到 `client.js:2815` 结束），而拼稿调用点在它外面（`client.js:3998`）→ 够不着就抛 ReferenceError，整条批注被静默丢掉。修法＝按本文件既有写法把开关挂到 `window.__dshapIsAutoAttach`（`client.js:1221`），调用点改走它并留兜底（取不到＝按默认「勾着」处理）。
+- **标记「都不显示了」+ 控制台刷屏**：到位后原本在同一帧内 `textContent=''` 拆掉重建，宿主重挂行 → 签名又变 → 再拆，自激。改成**下一帧只画一次 + `repaintArmed` 闸门防叠帧**（`client.js:2003-2025`），另留 250ms 兜底给刚挂载的行。诊断日志同步节流：只在「条目>0 而色块=0」（＝真画不出来）时打，每 3 秒最多一条（`client.js:3610`、`:3634`）。
+- **「恢复清空」只回一条**：根因＝「一键清空」把 `ui.quotes` 一起抹了，恢复时无据可回放。现在清空前把整批写入快照键 `clearBackupKey()`，「恢复清空(N)」按快照**整批回放**。
+- **大纲个别条目点了没反应**：跳转入口的 ✏/🗑 与大纲行统一 `pointerdown` + `click` 双绑（宿主侧偶发不吃 click）。
+
+### 新增
+- **「一键清空」/「恢复清空(N)」两颗胶囊分名并排**（原名含糊，用户原话「恢复全部」）：清空后按钮当场显示可找回的条数，点一下全回来。
+- **「添加批注」卡片色块就地右键删除**自定义色（双击兜底），提示语「hex（右键删除这颗自定义色）」（`client.js:2646-2667`）——原来删除入口只在 🎨 配色工作室面板里，卡片里删不掉。
+- **彩虹取色块本身右键＝取消当前生效色**（回到默认编号色），双击兜底（`client.js:2699`）；标题提示改成「点开取色盘，选完点『确定』；右键＝取消当前颜色」。
+- **大纲跳转提速**：滑动时长上限压到 300ms（`dur=Math.min(300, 70+span*0.08)`），落位探测间隔收紧到 60ms；到位即出标记，肉眼不等。
+- **页脚与浮卡页脚升 v1.7.0 · 2026-11-27，并注明适配 DeepSeek Harness 0.2.x**（实测 0.2.21 / Electron）（`client.js:1621`、`:2483`）。
+
+### 版本与
+- `package.json:3` → `1.7.0`；`annotPro.publishedAs` → `npm dsh-xwide-annotation@1.7.0 (2026-11-27)`；`annotPro.addedFeatures` 追加 1.7.0 一条。
+
+### 验证
+- `node --check client.js` → exit 0（运行副本与仓库副本同为 322705 B / SHA 前缀 `E72B4C7073`，逐字节相同）。
+- 存在性断言：卡片色块右键删 ✅／快照恢复 `clearBackupKey` ✅／跳转 `Math.min(300, 70…` ✅／下一帧画标记 `requestAnimationFrame(paintOnce)` ✅／诊断节流 ✅／`window.__dshapIsAutoAttach` 定义 1 次 ✅。
+- **未验证项（诚实记录）**：以上只验了盘上字节、语法闸与代码存在性；界面行为（跳转体感、标记是否当帧可见、右键是否被宿主吃掉、拼稿红字是否绝迹）需要重启后人工过一遍，本轮没有 DOM 级证据。刷屏的真根因也没有定位到，只是拆掉了最可疑的同帧拆建。
