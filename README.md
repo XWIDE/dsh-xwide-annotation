@@ -41,6 +41,77 @@ Select any text in an assistant reply to annotate it (the annotation body may be
 
 Form: official **bundle plugin** (`dsh.bundle` + a `dsh.client` declaration in package.json, injected into the browser via client-modules; the Node half is an empty implementation). **Zero core changes** — no DSH files are touched; `cordis.patch.yml` only inserts its own id once, and the profile patch stays `[]`.
 
+## What's new in 1.8.77 (2026-12-12)
+
+- **Every conversation now caches itself.** Switch sessions, leave the window idle ~8 s and the plugin quietly pulls that session's text into IndexedDB — no button to press. This cache is exactly what separates a smooth session from a laggy one: with it a jump resolves locally in milliseconds; without it the jump forces the host to page rows in on the spot (measured: mounted rows 131 -> 2360 inside 10 s, UI frozen). Off switch: `localStorage.dshap.autoCache='off'`.
+- **「Activate all」 was renamed to 「Cache all」** - the button never paged your visible window and never drew markers; it always fetched text into the local cache, so the label now says that. Done state reads ✓ Cached.
+- **Colours can no longer leak between conversations.** The read fallback consulted a legacy global table with no ownership check, so a colour you set in chat A could permanently override the same sentence in chat B (and B could not clear it). The fallback now keeps only entries belonging to the current conversation, and when the conversation id is unknown it keeps nothing - the numbered default colour is preferable to a wrong one. Off switch: `localStorage.dshap.colorLeak='off'`.
+- **Markers stopped disappearing.** The repaint loop reused cached Range objects and only checked `isConnected`; the host keeps collapsed (zero-height) history rows mounted, so stale ranges passed the check yet measured zero rects and got reported as "anchor not found". Ranges must now return a real rect. Off switch: `localStorage.dshap.locVisGate='off'`.
+- **Diagnostics without dev tools.** A zero-coupling beacon POSTs live state (marker rects, colour buckets, jump breadcrumbs) to `127.0.0.1:18899` every 3 s. Off: `localStorage.dshap.beacon='off'`.
+
+中文说明见 [README.zh-CN.md](./README.zh-CN.md)；逐刀记账见 [CHANGELOG.md](./CHANGELOG.md)。
+
+## What's new in 1.7.87 (vs **1.7.14** on npm, historical)
+
+> npm's latest was **1.7.14** (2026-12-02, an accidental staging publish). The build shipped here is **1.7.87** — this section covers everything between the two, grouped by what you can actually feel. Full per-cut detail: [CHANGELOG.md](./CHANGELOG.md).
+
+### 1. Highlights no longer drift — now drawn with the native CSS Highlight API
+Old builds painted highlights as **block overlays positioned by viewport coordinates**: scroll once, reflow once, and they slid off the text and stacked on each other. An intermediate build inserted inline `<mark>` elements into the message body — it tracked well but **fought the host's React DOM**, which splits/removes our nodes and re-triggers repaints. This build registers the Range instead: `new Highlight()` + `CSS.highlights.set()` + `::highlight(name){ … }`, so **the browser paints the colour directly onto the text without adding or splitting a single host node**. Markers now follow the text through scrolling, collapsing and reflow.
+
+### 2. Two paint modes, chosen per annotation on the card
+<div align="center">
+
+![Annotation card with the two paint modes: ink (font colour) and glow (highlighter)](./docs/img/21-mark-two-modes.png)
+
+</div>
+
+| Mode | Effect |
+|---|---|
+| **Ink (font colour)** | Dyes the **glyphs** in your colour (`color:`) |
+| **Glow (highlighter)** | Pads a translucent colour **under the glyphs** (`background:`) |
+
+Both go through the same Highlight API, and one annotation keeps exactly one rule — switching ink→glow replaces the old rule instead of stacking. Fixed: picking Ink used to render like Glow (the old code painted a `background`), and Glow silently falling back to Ink. Failures are now surfaced on `window.__dshapModeErr` / `__dshapHlErr` instead of being swallowed.
+
+### 3. Outline: show-all vs current-area only, plus colour filter
+<div align="center">
+
+![Outline list with colour filter row and off-screen badges](./docs/img/20-outline-color-filter.png)
+
+</div>
+
+- **Unchecked** = only annotations whose messages are mounted on screen. **Checked** = every annotation in the whole conversation; entries the host hasn't rendered yet are listed and badged **"off-screen"**.
+- **Colour filter**: a row of swatches for every colour in use, each carrying its count — tap one to see only that colour, "All" to reset.
+- **Marker numerals adapt to their background**: light fill → black digit, dark fill → white digit (computed by `inkSafe()`, never hardcoded).
+
+### 4. Long context: jump far back to find what you marked
+A local full-text cache answers the lookup first (**11 ms** measured, zero round-trips); only a miss goes through the host's official `loadThrough` paging chain. If the target row isn't mounted, we stop and badge it honestly instead of paging 40 screens and freezing the UI. Honest cost: **the first click on very old history has latency** — that stretch of chat has to load; afterwards it is served from cache.
+
+### 5. The "N annotations" pill and the self-check badge
+<div align="center">
+
+![The N-annotations pill next to Summarize now](./docs/img/23-count-pill.png)
+
+![Color studio with the badge switches and Check occlusion button](./docs/img/22-color-studio-badges.png)
+
+</div>
+
+- The **N annotations** pill beside the input box can be turned off on its own if you don't want the counter.
+- **Self-check badge** (diagnostic): when a highlight won't paint in the body, tick it and it shows mount / style / contrast / hit-area / `CSS.highlights` counts — no more guessing whether "it didn't save" or "it didn't paint". New **Check occlusion** button names whatever is covering an unclickable badge.
+
+### 6. Performance work (with on-disk readings)
+| Cut | Symptom (measured) | Fix |
+|---|---|---|
+| Index self-invalidation | `worst entry #17=3705ms / #18=3756 / #14=4023ms` — **one annotation monopolised the main thread for 3.7–4 s**, because inserting our own markers kept invalidating the session text index | Observer only reacts to host mutations (`__dshapRevSkip`); stale safety still covered by Range text re-verification |
+| Self-exciting repaint loop | `renderMarkers → buildMarkers → insertNode` spun forever; both existing guards were empty | A mutation whose added/removed nodes are all ours is irrelevant (`__dshapMutSkip`); host rebuilds still self-heal |
+| Batched persistence | Re-warming 883 cached rows = **883 queued IndexedDB transactions** = "a very long wait" | 200 rows or 1.2 s per transaction (883 → ~5), flush on `pagehide`, failed batches requeued not dropped |
+| Warm loop starvation | Idle preheater yanked the virtual scroll window out of the active area every 2 s; "reset" never actually stopped it | Warm loop off by default (`localStorage dshap.warm='1'` to re-enable); manual jump and on-demand prefetch untouched |
+| Main-loop dilution | Every 250 ms, costing 240–304 ms each time | Throttled (the `content-visibility` experiment was reverted in 1.7.37 as a reverse optimisation) |
+
+### 7. Interaction fixes
+- **The ✕ on the progress bar was unclickable**: it sat at `top:12px`, inside the native titlebar drag zone (fixed elements with `top<64px` have their mouse events eaten). Now clamped to `top ≥ 64px`.
+- **The pill row above the input stays centred**: layout used to be chained (each pill parked left of the previous), so turning one off snapped the rest back. The whole row now centres on screen and absent pills take no width — toggle any of them and the rest re-centre.
+- Marker display gating, idle budget, dwell threshold (≥1.8 s) and an ETA floor that always reads "about N seconds" instead of an alarming unknown.
+
 ## Features
 
 Sidebar file annotations (DSH 0.1.6-alpha.1): select plain text, Markdown, or code in a workspace file preview and use the same annotate, save, and Enter-to-send flow. The editor and model-facing quote include the file path. After reloading and reopening the original file, its markers are restored; identical passages in different files remain separate. PDF, images, and HTML inside iframes are not covered.
