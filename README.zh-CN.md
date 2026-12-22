@@ -41,6 +41,14 @@
 
 形态：官方 **bundle 插件**（`dsh.bundle` + package.json `dsh.client` 声明，经 client-modules 注入浏览器端，Node half 为空实现）。**零核心改动**——不改 DSH 本体任何文件，`cordis.patch.yml` 仅一次 `insert` 自身 id，profile patch 保持 `[]`。
 
+## 1.8.90 新增（2026-12-23）
+
+- **跳转优先走宿主官方 `navigateToTurn`**：自建搬页链在 5000+ 行会话实测约 11 秒铺完、还会二次挪视口；官方导航命中后由宿主自己把行落地。关：`localStorage.dshap.officialnav='off'`。
+- **「到了一下那个位置后又闪开」修掉**：宿主行的 `data-chat-anchor-key` 同时存在裸形 `14:assistant-step391:6` 与 JSON 分组形 `["14:...","reasoning"]`，旧的子串匹配先撞上 reasoning 分组行——官方导航已把视口带到正确轮，插件随后又把它滚去分组行。现在精确相等优先，兜底跳过 `[` 开头的分组键。
+- **到站后不再二次全表扫描**：实测旧路白烧约 8 秒扫 5497 行。
+- **落点锁带读数**：`dshap.relock` 在 140–7000ms 记录 `{top,h,vh,act,key}`，「有没有补滚、最终停哪」直接读盘回答；P1 探针（`dshap.prof.*`）覆盖「点大纲→到站」整条链。
+- 状态（诚实）：语法闸通过；跳转行为仍待真实界面复测——判据＝停在正文答案行、`dshap.jumpStat.how='official-direct'`、最后一条 `top` 在视口内。
+
 ## 1.8.77 新增（2026-12-12）
 
 - **换会话自己补缓存**：切换对话后界面静置约 8 秒，插件自己把这条对话的正文拉进 IndexedDB，不用再按任何按钮。这份缓存正是流畅与卡顿的分水岭：有它，点标号本地解析秒到；没它，跳转会迫使宿主现场搬页（实测挂载行 10 秒内 131→2360，界面冻死）。关：`localStorage.dshap.autoCache='off'`。

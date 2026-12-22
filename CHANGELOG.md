@@ -1,3 +1,23 @@
+## [1.8.90] - 2026-12-23（跳转落点：官方导航优先 ＋ 认行精确 ＋ 落点锁带读数）
+
+### 修复
+
+- **「到了一下那个位置后又闪开」**：宿主行的 `data-chat-anchor-key` 同时存在裸形 `14:assistant-step391:6` 与 JSON 分组形 `["14:...","reasoning"]`，旧的子串匹配先命中 reasoning 分组行——官方导航明明已把视口带到正确轮，插件随后又把它滚去分组行。现在精确相等优先，子串兜底跳过 `[` 开头的分组键。
+- **跳转优先走宿主官方 `navigateToTurn`**：自建 loadThrough 在 5000+ 行会话实测约 11 秒铺完、还会二次搬页；官方 navigator 命中后由宿主自己 reconcile 落地。关：`localStorage.dshap.officialnav='off'`。
+- **官方到站后不再二次全表扫描**：精确命中 anchor-key 时直接滚该行＋上色（runA 实测旧路白烧约 8 秒扫 5497 行）。
+- **删掉按 `[data-chat-turn="N"]` 猜行的兜底**（错行的另一来源）。
+- **官方 navigator 此前根本没被找到**：`useChatNavigation` hook 扫描原来每层只看前 40 个、深 80 层；放宽到每层 600、深 200。
+
+### 新增
+
+- **P1 诊断探针**（arm A/B 可切）：把「点大纲→到站」整条链的分段耗时、行数、滚动键写进 `dshap.prof.*`，排障不再靠猜。关：`localStorage.dshap.prof='off'`。
+- **relock 读数**：`dshap.relock` 记录 140–7000ms 每次复量的 `{top,h,vh,act,key}`，能直接回答「补滚有没有发生、最终 top 在不在视口内」。
+
+### 状态（诚实记录）
+
+- 语法闸通过（`node --check` OK；页脚与自检「关于」两处版本串已同步 v1.8.90）。
+- **跳转行为改动仍待真实界面复测**：判据＝点大纲跳目标后停在正文答案行，`dshap.jumpStat.how='official-direct'`，`dshap.relock` 最后一条 `top` 落在 `[8, vh-8]`。
+
 ## [1.8.77] - 2026-12-12（会话隔离补全 · 「全部激活」正名 · 换会话自动补缓存）
 
 ### 修复

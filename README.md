@@ -41,6 +41,14 @@ Select any text in an assistant reply to annotate it (the annotation body may be
 
 Form: official **bundle plugin** (`dsh.bundle` + a `dsh.client` declaration in package.json, injected into the browser via client-modules; the Node half is an empty implementation). **Zero core changes** — no DSH files are touched; `cordis.patch.yml` only inserts its own id once, and the profile patch stays `[]`.
 
+## What's new in 1.8.90 (2026-12-23)
+
+- **Jumps use the host's official `navigateToTurn` first.** The hand-rolled loader needed ~11 s to page a 5000-row session and then moved the viewport a second time; with the official navigator the host lands the row itself. Off switch: `localStorage.dshap.officialnav='off'`.
+- **「It arrived, then jumped away」 fixed.** A row's `data-chat-anchor-key` exists both bare (`14:assistant-step391:6`) and as a JSON group key (`["14:...","reasoning"]`); substring matching hit the reasoning wrapper first, so after official navigation had reached the right turn the plugin scrolled off to the wrapper. Exact match now wins, group keys are skipped in the fallback.
+- **No second full-table scan after landing** — measured: the old path burned ~8 s scanning 5497 rows.
+- **relock telemetry**: `dshap.relock` records `{top,h,vh,act,key}` at 140–7000 ms, so "did it re-scroll / where did it end up" is answerable from disk. P1 profiler (`dshap.prof.*`) covers the whole click-to-arrival chain.
+- Status (honest): syntax gate green; the jump behaviour still awaits an in-app retest — criteria: stop on the answer row, `dshap.jumpStat.how='official-direct'`, final `top` inside the viewport.
+
 ## What's new in 1.8.77 (2026-12-12)
 
 - **Every conversation now caches itself.** Switch sessions, leave the window idle ~8 s and the plugin quietly pulls that session's text into IndexedDB — no button to press. This cache is exactly what separates a smooth session from a laggy one: with it a jump resolves locally in milliseconds; without it the jump forces the host to page rows in on the spot (measured: mounted rows 131 -> 2360 inside 10 s, UI frozen). Off switch: `localStorage.dshap.autoCache='off'`.

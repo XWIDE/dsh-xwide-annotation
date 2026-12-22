@@ -1,6 +1,6 @@
 {
   "name": "dsh-xwide-annotation",
-  "version": "1.8.77",
+  "version": "1.8.90",
   "annotPro": {
     "upstream": "@changfenhuang/dsh-annotation",
     "upstreamVersion": "1.4.11",

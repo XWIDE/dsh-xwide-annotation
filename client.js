@@ -54,6 +54,398 @@ window.__ModuleLoader__.load({
     var module = { exports: {} }
     var exports = module.exports
 
+    // ===================== P1 PROFILER (2026-12-23, diagnostic only) =====================
+    // 只读探针 + A/B 判定：不改任何业务分支；数据全部落 localStorage dshap.prof.*
+    try { if (window.__pf && window.__pf.dispose) window.__pf.dispose() } catch (_pfd0) { }
+    window.__pf = (function () {
+      var LOAF_OK = false
+      try { LOAF_OK = (typeof PerformanceObserver === 'function') && !!PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.indexOf('long-animation-frame') >= 0 } catch (_) { LOAF_OK = false }
+      function lget(k) { try { return localStorage.getItem(k) || '' } catch (_) { return '' } }
+      function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim() }
+      function attrsOf(el) { try { return el && el.getAttribute ? String(el.getAttribute('data-chat-anchor-key') || '') : '' } catch (_) { return '' } }
+      function pushCap(arr, item, cap) { arr.push(item); while (arr.length > cap) arr.shift() }
+      function findRowByKey(key) { try { if (!key) return null; var all = document.querySelectorAll('[data-chat-anchor-key]'); for (var i = 0; i < all.length; i++) { if (attrsOf(all[i]) === key) return all[i] } } catch (_) { } return null }
+      function measureRow(el, qN) {
+        var out = { t: Date.now(), connected: false, inView: false, top: -1, h: -1, key: '', textOk: false, chips: 0, chipsVis: 0 }
+        try {
+          if (!el) return out
+          out.connected = el.isConnected === true
+          out.key = attrsOf(el)
+          var r = el.getBoundingClientRect()
+          out.top = Math.round(r.top); out.h = Math.round(r.height)
+          out.inView = out.connected && r.height > 0 && r.bottom > 0 && r.top < (window.innerHeight || 0)
+          out.textOk = qN ? (norm(el.textContent).indexOf(qN) >= 0) : false
+          var cs = el.querySelectorAll('.dsh-ann-num'); out.chips = cs.length
+          for (var i = 0; i < cs.length; i++) { var c = cs[i]; var cr = c.getBoundingClientRect(); if (c.offsetParent !== null && cr.width > 0 && cr.height > 0) out.chipsVis++ }
+        } catch (_) { }
+        return out
+      }
+      var S = { armed: false, mode: '', arm: '', run: null, done: false, timers: [], obs: [], domMo: null, hbLast: 0, kdOn: false, qN: '', disarmTimer: null, t0: 0, hbStop: true, rafStop: true, rowEl: null, kd: null }
+      var MODE0 = lget('dshap.prof') || 'jump'
+      try {
+        localStorage.setItem('dshap.prof.meta', JSON.stringify({ v: 'p1', ts: Date.now(), mode: MODE0, offParts: lget('dshap.offParts'), fuse: lget('dshap.fuse'), loafSupported: LOAF_OK, longtaskSupported: (typeof PerformanceObserver === 'function') }))
+      } catch (_) { }
+
+      function mkRun(arm) {
+        return {
+          v: 'p1', arm: arm,
+          meta: { ts: Date.now(), offParts: lget('dshap.offParts'), fuse: lget('dshap.fuse'), loafSupported: LOAF_OK },
+          g1: { t0: 0, target: 0, baseSeq0: 0, ltLeft: -1, seqGuess: 0, sk: '', text: '', settleAt: 0, rowAt: 0, splitMs: -1, tailMs: -1, rowKey: '', rowText: '', landAt: 0, landRowKey: '', landCalls: [], fastAt: 0, fastIdx: 0, fastRows: 0, fastHit: 0, rescans: [], ltExit: null, rearms: [], scrollAt: 0, landMeasure: {}, firstTickAfterSettleGap: -1 },
+          g2: { paintAt: 0, q: '', samples: [], firstChipAt: 0, rowToChipMs: -1, settledToChipMs: -1, landedKeyAtChip: '' },
+          g3: { longTasks: [], loaf: [], spans: {}, marks: [], ticks: [], hb: { s: 0, r: 0, gaps: [] }, buckets: [], keyLat: [], fuse: { atArm: 0, atEnd: 0 } }
+        }
+      }
+      function clearTimers() {
+        try { for (var i = 0; i < S.timers.length; i++) { clearTimeout(S.timers[i]); clearInterval(S.timers[i]) } } catch (_) { }
+        S.timers = []
+        S.hbStop = true; S.rafStop = true
+        try { for (var j = 0; j < S.obs.length; j++) { S.obs[j].disconnect() } } catch (_) { }
+        S.obs = []
+        try { if (S.domMo) S.domMo.disconnect() } catch (_) { }
+        S.domMo = null
+        try { if (S.kd) document.removeEventListener('keydown', S.kd, true) } catch (_) { }
+        S.kd = null; S.kdOn = false
+        try { if (S.disarmTimer) clearTimeout(S.disarmTimer) } catch (_) { }
+        S.disarmTimer = null
+      }
+      function bucket(b) {
+        var arr = S.run.g3.buckets
+        if (arr.length && arr[arr.length - 1].b === b) return arr[arr.length - 1]
+        if (arr.length && arr[arr.length - 1].b > b) return arr[arr.length - 1]
+        var o = { b: b, t0: b * 250, adds: 0, removes: 0, cb: 0, cbMs: 0, nodes: -1, rows: -1, anchors: -1 }
+        arr.push(o); while (arr.length > 420) arr.shift()
+        return o
+      }
+      function hbStart() {
+        S.hbStop = false; S.hbLast = Date.now()
+        function st() {
+          if (S.hbStop || !S.armed) return
+          var now = Date.now(); var gap = now - S.hbLast; S.hbLast = now
+          if (S.run) { S.run.g3.hb.s++; if (gap > 40) pushCap(S.run.g3.hb.gaps, { t: now, ms: Math.round(gap), k: 's' }, 300) }
+          setTimeout(st, 0)
+        }
+        setTimeout(st, 0)
+        S.rafStop = false; var rl = 0
+        function rf() {
+          if (S.rafStop || !S.armed) return
+          var now = Date.now(); var gap = now - (rl || now); rl = now
+          if (S.run) { S.run.g3.hb.r++; if (gap > 40) pushCap(S.run.g3.hb.gaps, { t: now, ms: Math.round(gap), k: 'r' }, 300) }
+          try { requestAnimationFrame(rf) } catch (_) { }
+        }
+        try { requestAnimationFrame(rf) } catch (_) { }
+      }
+      function startObs() {
+        if (typeof PerformanceObserver === 'function') {
+          try {
+            var po = new PerformanceObserver(function (list) {
+              try { if (!S.run) return; var es = list.getEntries(); var to = performance.timeOrigin || 0
+                for (var i = 0; i < es.length; i++) { var e = es[i]; var d = Math.round(e.duration); if (!(d >= 20)) continue; pushCap(S.run.g3.longTasks, { st: Math.round(to + e.startTime), ms: d }, 1500) }
+              } catch (_) { }
+            })
+            po.observe({ type: 'longtask', buffered: false }); S.obs.push(po)
+          } catch (_) { }
+          if (LOAF_OK) {
+            try {
+              var po2 = new PerformanceObserver(function (list) {
+                try { if (!S.run) return; var es = list.getEntries(); var to = performance.timeOrigin || 0
+                  for (var i = 0; i < es.length; i++) {
+                    var e = es[i]
+                    var rec = { st: Math.round(to + e.startTime), ms: Math.round(e.duration), block: Math.round(e.blockingDuration || 0), render: (e.renderStart ? Math.round(to + e.renderStart) : 0), style: (e.styleAndLayoutStart ? Math.round(to + e.styleAndLayoutStart) : 0), scripts: [] }
+                    try { var sc = e.scripts || []; for (var j = 0; j < sc.length && j < 12; j++) { var s = sc[j]; rec.scripts.push({ fn: String(s.sourceFunctionName || ''), src: String(s.sourceURL || '').slice(0, 160), st: Math.round(to + (s.startTime || 0)), ms: Math.round(s.duration || 0), inv: String(s.invoker || '').slice(0, 60) }) } } catch (_) { }
+                    pushCap(S.run.g3.loaf, rec, 200)
+                  }
+                } catch (_) { }
+              })
+              po2.observe({ type: 'long-animation-frame', buffered: false }); S.obs.push(po2)
+            } catch (_) { }
+          }
+        }
+        try {
+          if (typeof MutationObserver !== 'undefined') {
+            var root = document.querySelector('[data-chat-flow]') || document.body
+            if (root) {
+              S.domMo = new MutationObserver(function (ms) {
+                try { if (!S.run) return; var b = bucket(Math.floor(Date.now() / 250)); var c0 = (performance.now ? performance.now() : Date.now())
+                  for (var i = 0; i < ms.length; i++) { var m = ms[i]; b.adds += m.addedNodes ? m.addedNodes.length : 0; b.removes += m.removedNodes ? m.removedNodes.length : 0 }
+                  b.cb++; b.cbMs += Math.round((performance.now ? performance.now() : Date.now()) - c0)
+                } catch (_) { }
+              })
+              S.domMo.observe(root, { childList: true, subtree: true })
+            }
+          }
+        } catch (_) { }
+        S.timers.push(setInterval(function () {
+          try { if (!S.run) return; var b = bucket(Math.floor(Date.now() / 250)); b.nodes = document.getElementsByTagName('*').length; b.rows = document.querySelectorAll('[data-chat-flow-kind]').length; b.anchors = document.querySelectorAll('[data-chat-anchor-key]').length } catch (_) { }
+        }, 250))
+      }
+      function sampleVis(tag) {
+        try {
+          if (!S.run) return
+          var g1 = S.run.g1; var el = findRowByKey(g1.rowKey) || S.rowEl
+          var m = measureRow(el, S.qN); m.tg = tag
+          pushCap(S.run.g2.samples, m, 30)
+          if (!S.run.g2.firstChipAt && m.connected && m.chipsVis > 0 && m.inView) {
+            S.run.g2.firstChipAt = m.t
+            S.run.g2.landedKeyAtChip = m.key
+            if (g1.rowAt) S.run.g2.rowToChipMs = m.t - g1.rowAt
+            if (g1.settleAt) S.run.g2.settledToChipMs = m.t - g1.settleAt
+          }
+        } catch (_) { }
+      }
+      function unionMs(ivs, w0, w1) {
+        var segs = []
+        for (var i = 0; i < (ivs || []).length; i++) { var a = Math.max(ivs[i][0], w0), b = Math.min(ivs[i][1], w1); if (b > a) segs.push([a, b]) }
+        segs.sort(function (p, q) { return p[0] - q[0] })
+        var tot = 0, cs = -1, ce = -1
+        for (var k = 0; k < segs.length; k++) { if (segs[k][0] > ce) { if (ce > cs) tot += ce - cs; cs = segs[k][0]; ce = segs[k][1] } else if (segs[k][1] > ce) ce = segs[k][1] }
+        if (ce > cs) tot += ce - cs
+        return tot
+      }
+      var PLUG_NAMES = { decorateAll: 1, decoTick: 1, harvest: 1, harvestTimed: 1, markDirty: 1, buildMarkers: 1, buildMarkersCore: 1, renderMarkers: 1, renderMarkersJump: 1, repaintMarkers: 1, applyMarkerState: 1, locateQuote: 1, locateQuoteImpl: 1, dshapPaintAfterJump: 1, dshapScrollToRow: 1, jumpFast: 1, ltLand: 1, hostLoadThroughJump: 1, attrMark: 1, tickCost: 1, attrFreeze: 1, markerListFor: 1, scheduleDecorateAll: 1, dshapFindRowByText: 1 }
+      function verdict(A, B) {
+        var out = { v: 'p1', ts: Date.now(), verdict: 'invalid', notes: [] }
+        try {
+          if (!A || !B) { out.notes.push('missing-run'); return out }
+          var a = A.g1 || {}, b = B.g1 || {}
+          var w0A = a.settleAt, w1A = a.rowAt, w0B = b.settleAt, w1B = b.rowAt
+          var W_A = (w0A && w1A && w1A > w0A) ? (w1A - w0A) : -1
+          var W_B = (w0B && w1B && w1B > w0B) ? (w1B - w0B) : -1
+          out.W_A = W_A; out.W_B = W_B
+          if (!(W_A > 0) || !(W_B > 0)) { out.notes.push('no-row-or-no-settle'); return out }
+          if (A.arm !== 'A' || B.arm !== 'B') out.notes.push('arm-labels:' + A.arm + '/' + B.arm)
+          var ob = String((B.meta && B.meta.offParts) || '')
+          var oa = String((A.meta && A.meta.offParts) || '')
+          var need = ['deco', 'markers', 'render', 'harvest']
+          for (var i = 0; i < need.length; i++) { if (ob.indexOf(need[i]) < 0) { out.notes.push('B-missing-off:' + need[i]); break } }
+          if (oa.replace(/\s+/g, '') !== '') out.notes.push('A-not-clean-offParts:' + oa)
+          if (String(a.sk) !== String(b.sk)) out.notes.push('sk-differs')
+          if (!(Number(a.ltLeft) >= 1000 || (Number(a.baseSeq0) - Number(a.target)) >= 1000)) out.notes.push('A-not-far-jump')
+          if (!(Number(b.ltLeft) >= 1000 || (Number(b.baseSeq0) - Number(b.target)) >= 1000)) out.notes.push('B-not-far-jump')
+          if (a.splitMs >= 0 && a.splitMs < 10000) out.notes.push('A-not-reproduced:' + a.splitMs)
+          if (b.splitMs >= 0 && b.splitMs < 10000) out.notes.push('B-not-reproduced:' + b.splitMs)
+          var fa = (A.g3 && A.g3.fuse) || {}, fb = (B.g3 && B.g3.fuse) || {}
+          if ((fa.atEnd || 0) > a.t0 || (fa.atArm || 0) > a.t0) out.notes.push('fuse-fired-A')
+          if ((fb.atEnd || 0) > b.t0 || (fb.atArm || 0) > b.t0) out.notes.push('fuse-fired-B')
+          if (A.rearms && A.rearms.length) out.notes.push('A-rearms:' + A.rearms.length)
+          if (B.rearms && B.rearms.length) out.notes.push('B-rearms:' + B.rearms.length)
+          var deltaW = (W_B - W_A) / W_A
+          out.deltaW = Math.round(deltaW * 1000) / 1000
+          out.deltaWpct = Math.round(deltaW * 1000) / 10
+          var spans = (A.g3 && A.g3.spans) || {}
+          var ivAll = [], top = []
+          for (var k in spans) { if (!spans.hasOwnProperty(k)) continue; var sp = spans[k]; top.push({ n: k, n2: sp.n, tot: sp.totalMs, max: sp.maxMs }); for (var q = 0; q < sp.iv.length; q++) ivAll.push(sp.iv[q]) }
+          top.sort(function (x, y) { return y.tot - x.tot }); out.topSpans = top.slice(0, 8)
+          var plugOcc = unionMs(ivAll, w0A, w1A)
+          out.plugRatioSpan = Math.round(plugOcc / W_A * 1000) / 10
+          var lts = (A.g3 && A.g3.longTasks) || [], ltSum = 0, ltCnt = 0
+          for (var i2 = 0; i2 < lts.length; i2++) { var e0 = Math.max(lts[i2].st, w0A), e1 = Math.min(lts[i2].st + lts[i2].ms, w1A); if (e1 > e0) { ltSum += e1 - e0; ltCnt++ } }
+          out.ltSum = ltSum; out.ltCnt = ltCnt; out.ltRatio = Math.round(ltSum / W_A * 1000) / 10
+          var ticks = (A.g3 && A.g3.ticks) || [], ticksInW = 0
+          for (var t1 = 0; t1 < ticks.length; t1++) { if (ticks[t1].t >= w0A && ticks[t1].t <= w1A) ticksInW++ }
+          out.ticksInW = ticksInW
+          var gaps = (A.g3 && A.g3.hb && A.g3.hb.gaps) || [], maxGap = 0, maxGapAt = 0
+          for (var g1 = 0; g1 < gaps.length; g1++) { if (gaps[g1].t >= w0A && gaps[g1].t <= w1A && gaps[g1].ms > maxGap) { maxGap = gaps[g1].ms; maxGapAt = gaps[g1].t } }
+          out.maxGap = maxGap; out.maxGapAt = maxGapAt
+          out.firstTickAfterSettleGap = (a.firstTickAfterSettleGap === undefined ? -1 : a.firstTickAfterSettleGap)
+          var bk = (A.g3 && A.g3.buckets) || [], nb = 0, nadd = 0, firstAdd = 0, lastAdd = 0
+          for (var b1 = 0; b1 < bk.length; b1++) { var t0b = bk[b1].t0; if (t0b + 250 < w0A || t0b > w1A) continue; nb++; if (bk[b1].adds > 0) { nadd++; if (!firstAdd) firstAdd = t0b; lastAdd = t0b } }
+          out.domBucketsInW = nb; out.domAddBuckets = nadd; out.domCover = nb ? Math.round(nadd / nb * 1000) / 10 : -1
+          out.domAddSpan = (firstAdd && lastAdd) ? (lastAdd - firstAdd) : 0
+          var loaf = (A.g3 && A.g3.loaf) || [], loafTot = 0, plugMs = 0, hostMs = 0, styleMs = 0, loafN = 0
+          for (var l1 = 0; l1 < loaf.length; l1++) {
+            var e = loaf[l1]; var es = e.st, ee = e.st + e.ms; var o0 = Math.max(es, w0A), o1 = Math.min(ee, w1A); if (o1 <= o0) continue
+            loafN++; loafTot += (o1 - o0)
+            var scs = e.scripts || []
+            for (var s1 = 0; s1 < scs.length; s1++) { var s = scs[s1]; if (!(s.ms > 0)) continue; var a0 = Math.max(s.st, w0A), a1 = Math.min(s.st + s.ms, w1A); if (a1 <= a0) continue; var isP = (String(s.src || '').toLowerCase().indexOf('dsh-xwide-annotation') >= 0) || (PLUG_NAMES[s.fn] === 1); if (isP) plugMs += (a1 - a0); else hostMs += (a1 - a0) }
+            var styleStart = e.style || e.render || 0
+            if (styleStart) { var b0 = Math.max(styleStart, w0A), b1 = Math.min(ee, w1A); if (b1 > b0) styleMs += (b1 - b0) }
+          }
+          out.loafN = loafN; out.loafTot = loafTot; out.plugMs = plugMs; out.hostMs = hostMs; out.styleMs = styleMs
+          var loafOk = LOAF_OK && loafTot > 0.15 * W_A
+          out.loafSupported = LOAF_OK; out.loafOk = loafOk
+          if (loafOk) {
+            out.plugShare = Math.round(plugMs / loafTot * 1000) / 10
+            out.hostShare = Math.round(hostMs / loafTot * 1000) / 10
+            out.styleShare = Math.round(styleMs / loafTot * 1000) / 10
+          }
+          var invalid = false
+          for (var n1 = 0; n1 < out.notes.length; n1++) { var nt = out.notes[n1]; if (nt.indexOf('missing') >= 0 || nt.indexOf('no-row') >= 0 || nt.indexOf('B-missing-off') >= 0 || nt.indexOf('sk-differs') >= 0 || nt.indexOf('not-far') >= 0 || nt.indexOf('not-reproduced') >= 0 || nt.indexOf('fuse-fired') >= 0 || nt.indexOf('A-not-clean') >= 0 || nt.indexOf('arm-labels') >= 0) invalid = true }
+          if (invalid) { out.verdict = 'invalid'; return out }
+          var hs = (out.hostShare || 0) + (out.styleShare || 0)
+          if (loafOk) {
+            if ((out.plugShare || 0) >= 70 && out.deltaWpct <= -80) out.verdict = 'plugin'
+            else if (hs >= 70 && out.plugRatioSpan < 30 && out.deltaWpct >= -20) out.verdict = 'host'
+            else if ((out.plugShare || 0) >= 30 || hs >= 30 || (out.deltaWpct < -20 && out.deltaWpct > -80)) out.verdict = 'mixed'
+            else if (out.ltRatio < 15 && out.ticksInW === 0 && out.maxGap >= 0.7 * W_A) out.verdict = 'schedule'
+            else { out.verdict = 'mixed'; out.notes.push('falls-through') }
+          } else {
+            if (out.deltaWpct <= -80 || out.plugRatioSpan >= 70) out.verdict = 'plugin'
+            else if (out.deltaWpct >= -20 && out.plugRatioSpan < 30 && out.domCover >= 70) out.verdict = 'host'
+            else if (out.ltRatio < 15 && out.ticksInW === 0 && out.maxGap >= 0.7 * W_A) out.verdict = 'schedule'
+            else { out.verdict = 'mixed'; out.notes.push('no-loaf') }
+          }
+        } catch (err) { out.notes.push('verdict-threw:' + String((err && err.message) || err)); out.verdict = 'invalid' }
+        return out
+      }
+      function fit(payload) {
+        var s = ''
+        for (var tries = 0; tries < 12; tries++) {
+          s = JSON.stringify(payload)
+          if (s.length <= 340000) break
+          var g = payload.g3 || {}
+          if ((g.loaf || []).length > 15) g.loaf = g.loaf.slice(-15)
+          else if ((g.longTasks || []).length > 40) g.longTasks = g.longTasks.slice(-40)
+          else if ((g.marks || []).length > 120) g.marks = g.marks.slice(-120)
+          else if ((g.ticks || []).length > 80) g.ticks = g.ticks.slice(-80)
+          else if ((g.buckets || []).length > 60) g.buckets = g.buckets.slice(-60)
+          else break
+        }
+        return s
+      }
+      function summarySteady(p) {
+        try {
+          var lts = p.g3.longTasks || [], sum = 0, mx = 0, over = 0
+          for (var i = 0; i < lts.length; i++) { sum += lts[i].ms; if (lts[i].ms > mx) mx = lts[i].ms; if (lts[i].ms >= 300) over++ }
+          var sp = p.g3.spans || {}, top = []
+          for (var k in sp) { if (sp.hasOwnProperty(k)) top.push({ n: k, n2: sp[k].n, tot: sp[k].totalMs, max: sp[k].maxMs, over200: sp[k].over200 }) }
+          top.sort(function (x, y) { return y.tot - x.tot })
+          var kl = (p.g3.keyLat || []).map(function (x) { return x.ms }).sort(function (x, y) { return x - y })
+          var pick = function (q) { if (!kl.length) return -1; return kl[Math.min(kl.length - 1, Math.floor((kl.length - 1) * q))] }
+          return { ts: Date.now(), winStart: p.g1.t0, winMs: p.endTs - p.g1.t0, ltN: lts.length, ltSum: sum, ltMax: mx, ltOver300: over, topSpans: top.slice(0, 10), keyN: kl.length, keyP50: pick(0.5), keyP95: pick(0.95), keyMax: kl.length ? kl[kl.length - 1] : -1, hbGaps: (p.g3.hb.gaps || []).length, hbMax: (p.g3.hb.gaps || []).reduce(function (m, x) { return x.ms > m ? x.ms : m }, 0), fuseAtEnd: (p.g3.fuse || {}).atEnd || 0, buckets: (p.g3.buckets || []).length, loafN: (p.g3.loaf || []).length }
+        } catch (_) { return { err: 'summary-failed' } }
+      }
+      function disarm(reason) {
+        try {
+          if (!S.armed || !S.run) return
+          if (S.mode === 'jump') sampleVis('disarm')
+          S.armed = false; S.done = true
+          clearTimers()
+          var p = S.run
+          p.endTs = Date.now(); p.reason = reason
+          try { p.g3.fuse.atEnd = Number(window.__dshapFuseUntil || 0) || 0 } catch (_) { }
+          if (S.mode === 'steady') {
+            var sum = summarySteady(p)
+            try { localStorage.setItem('dshap.prof.steady', fit({ v: 'p1', summary: sum, g3: { longTasks: p.g3.longTasks, spans: p.g3.spans, hb: p.g3.hb, keyLat: p.g3.keyLat, buckets: p.g3.buckets, fuse: p.g3.fuse }, meta: p.meta })) } catch (_) { }
+            window.__pf.steadyOut = sum
+            return
+          }
+          var key = 'dshap.prof.runA'
+          if (S.arm === 'B') key = 'dshap.prof.runB'
+          try { localStorage.setItem(key, fit(p)) } catch (_) { }
+          window.__pf.last = p
+          try { localStorage.setItem('dshap.prof.status', JSON.stringify({ ts: Date.now(), lastKey: key, arm: S.arm, reason: reason })) } catch (_) { }
+          if (S.arm === 'B') {
+            try {
+              var A = JSON.parse(localStorage.getItem('dshap.prof.runA') || 'null')
+              var v = verdict(A, p)
+              localStorage.setItem('dshap.prof.verdict', JSON.stringify(v))
+              window.__pf.verdictOut = v
+            } catch (_) { }
+          }
+        } catch (_) { }
+      }
+      var api = {
+        status: function () { return { armed: S.armed, mode: S.mode, arm: S.arm, done: S.done, hasRun: !!S.run, loafSupported: LOAF_OK } },
+        span: function (name, ms) { try { if (!S.armed || !S.run) return; var o = S.run.g3.spans[name] || (S.run.g3.spans[name] = { n: 0, totalMs: 0, maxMs: 0, over200: 0, iv: [] }); var d = Math.round(Number(ms) || 0); if (!(d >= 0)) d = 0; o.n++; o.totalMs += d; if (d > o.maxMs) o.maxMs = d; if (d >= 200) o.over200++; var e = Date.now(); o.iv.push([e - d, e]); if (o.iv.length > 400) o.iv.shift() } catch (_) { } },
+        mark: function (tag) { try { if (!S.armed || !S.run) return; pushCap(S.run.g3.marks, { n: String(tag || ''), t: Date.now() }, 1200) } catch (_) { } },
+        tick: function (waited, settled, face) {
+          try {
+            if (!S.armed || S.mode !== 'jump' || !S.run) return
+            var now = Date.now(); var g1 = S.run.g1; var bs = ''; var jb = 0
+            try { if (face && face.baseSeq !== undefined) bs = String(face.baseSeq); jb = (face && face.jumpPromise) ? 1 : 0 } catch (_) { }
+            pushCap(S.run.g3.ticks, { t: now, w: Math.round(Number(waited) || 0), s: settled ? 1 : 0, b: bs, jb: jb }, 900)
+            if (settled && g1.settleAt && !g1.rowAt && g1.firstTickAfterSettleGap < 0) g1.firstTickAfterSettleGap = now - g1.settleAt
+          } catch (_) { }
+        },
+        settle: function () { try { if (!S.armed || S.mode !== 'jump' || !S.run) return; S.run.g1.settleAt = Date.now() } catch (_) { } },
+        rowFound: function (row) {
+          try {
+            if (!S.armed || S.mode !== 'jump' || !S.run) return
+            var g1 = S.run.g1; var now = Date.now(); S.rowEl = row
+            g1.rowAt = now; g1.rowKey = attrsOf(row)
+            try { g1.rowText = norm(row.textContent).slice(0, 120) } catch (_) { }
+            g1.splitMs = g1.t0 ? now - g1.t0 : -1
+            if (g1.settleAt) { g1.tailMs = now - g1.settleAt; if (!(g1.firstTickAfterSettleGap >= 0)) g1.firstTickAfterSettleGap = now - g1.settleAt }
+            S.timers.push(setTimeout(function () { if (S.armed) { sampleVis('row+10000'); disarm('row+10000') } }, 10000))
+          } catch (_) { }
+        },
+        ltLand: function (row, byText) { try { if (!S.armed || S.mode !== 'jump' || !S.run) return; var g1 = S.run.g1; g1.landAt = Date.now(); g1.landRowKey = attrsOf(row); S.rowEl = row; g1.landCalls.push({ t: g1.landAt, by: byText ? 1 : 0, key: g1.landRowKey }) } catch (_) { } },
+        fastIn: function (text) { try { if (!S.armed || S.mode !== 'jump' || !S.run) return; var g1 = S.run.g1; if (g1.rowAt > 0) pushCap(g1.rescans, { t: Date.now(), text: String(text || '').slice(0, 40) }, 20) } catch (_) { } },
+        fastDone: function (hit, n, i) {
+          try {
+            if (!S.armed || S.mode !== 'jump' || !S.run) return
+            var g1 = S.run.g1
+            if (g1.rowAt > 0) { var r = g1.rescans[g1.rescans.length - 1]; if (r && !r.done) { r.done = 1; r.rows = n; r.idx = i; r.hit = hit ? 1 : 0; r.ms = Date.now() - r.t } else pushCap(g1.rescans, { t: Date.now(), rows: n, idx: i, hit: hit ? 1 : 0, done: 1, ms: 0 }, 20) }
+            else { g1.fastRows = n; g1.fastIdx = i; g1.fastHit = hit ? 1 : 0 }
+          } catch (_) { }
+        },
+        scrollRow: function (row) {
+          try {
+            if (!S.armed || S.mode !== 'jump' || !S.run) return
+            S.rowEl = row; var g1 = S.run.g1; g1.scrollAt = Date.now(); g1.scrollKey = attrsOf(row)
+            g1.landMeasure = { t0: measureRow(row, S.qN) }
+            try { requestAnimationFrame(function () { requestAnimationFrame(function () { try { if (S.run) S.run.g1.landMeasure.raf2 = measureRow(row, S.qN) } catch (_) { } }) }) } catch (_) { }
+            S.timers.push(setTimeout(function () { try { if (S.run) S.run.g1.landMeasure.t500 = measureRow(row, S.qN) } catch (_) { } }, 500))
+          } catch (_) { }
+        },
+        paintStart: function (q) {
+          try {
+            if (!S.armed || S.mode !== 'jump' || !S.run) return
+            S.run.g2.paintAt = Date.now(); S.run.g2.q = String(q || '').slice(0, 100); S.qN = norm(q)
+            var offs = [0, 80, 160, 300, 600, 1000, 1500, 2200]
+            for (var i = 0; i < offs.length; i++) { (function (o) { S.timers.push(setTimeout(function () { if (S.armed) sampleVis('+' + o) }, o)) })(offs[i]) }
+            if (S.disarmTimer) clearTimeout(S.disarmTimer)
+            S.disarmTimer = setTimeout(function () { if (S.armed) disarm('paint+2400') }, 2400)
+          } catch (_) { }
+        },
+        ltExit: function (o) { try { if (!S.armed || S.mode !== 'jump' || !S.run) return; S.run.g1.ltExit = { settled: !!(o && o.settled), waited: Math.round(Number(o && o.waited) || 0), t: Date.now() } } catch (_) { } },
+        armJump: function (info) {
+          try {
+            info = info || {}
+            var md = lget('dshap.prof') || 'jump'
+            if (md === 'off' || md !== 'jump') return
+            var sid = String(info.sid || '')
+            if (sid === '' || sid.indexOf('2a18c327') < 0) return
+            if (S.done) return
+            if (S.armed && S.mode === 'jump') { pushCap(S.run.g1.rearms, { t: Date.now(), target: info.target, baseSeq: info.baseSeq }, 10); S.run.g1.settleAt = 0; S.run.g1.rowAt = 0; S.run.g1.settleAt2 = 0; return }
+            if (S.armed) return
+            var offRaw = lget('dshap.offParts').replace(/\s+/g, '')
+            var isB = (',' + offRaw + ',').indexOf(',deco,') >= 0 && (',' + offRaw + ',').indexOf(',markers,') >= 0 && (',' + offRaw + ',render,').indexOf(',render,') >= 0 && (',' + offRaw + ',').indexOf(',harvest,') >= 0
+            S.armed = true; S.mode = 'jump'; S.arm = isB ? 'B' : 'A'
+            S.run = mkRun(S.arm); S.qN = norm(info.text)
+            var g1 = S.run.g1
+            g1.t0 = Date.now(); g1.target = Number(info.target) || 0; g1.baseSeq0 = Number(info.baseSeq) || 0; g1.ltLeft = (info.ltLeft === undefined || info.ltLeft === null) ? -1 : Number(info.ltLeft); g1.seqGuess = Number(info.seqGuess) || 0; g1.sk = String(info.sk || ''); g1.text = String(info.text || '').slice(0, 60)
+            S.run.g3.fuse.atArm = Number(window.__dshapFuseUntil || 0) || 0
+            try { localStorage.setItem('dshap.prof.status', JSON.stringify({ ts: Date.now(), armed: true, arm: S.arm, target: g1.target, baseSeq0: g1.baseSeq0 })) } catch (_) { }
+            startObs(); hbStart()
+            S.timers.push(setTimeout(function () { if (S.armed) disarm('timeout-300s') }, 300000))
+          } catch (_) { }
+        },
+        startSteady: function () {
+          try {
+            if (S.armed || S.done) return
+            if ((lget('dshap.prof') || '') !== 'steady') return
+            S.armed = true; S.mode = 'steady'; S.arm = 'S'; S.run = mkRun('S'); S.run.g1.t0 = Date.now()
+            S.run.g3.fuse.atArm = Number(window.__dshapFuseUntil || 0) || 0
+            startObs(); hbStart()
+            S.kd = function (e) {
+              try {
+                var tk = performance.now(); var kk = (e && e.key && e.key.length === 1) ? 'ch' : String((e && e.key) || '?').slice(0, 8)
+                requestAnimationFrame(function () { try { if (S.run) pushCap(S.run.g3.keyLat, { t: Date.now(), ms: Math.round((performance.now() - tk) * 10) / 10, k: kk }, 400) } catch (_) { } })
+              } catch (_) { }
+            }
+            document.addEventListener('keydown', S.kd, true); S.kdOn = true
+            S.timers.push(setTimeout(function () { if (S.armed && S.mode === 'steady') disarm('steady-90s') }, 90000))
+          } catch (_) { }
+        },
+        dispose: function () { try { if (S.armed) { S.armed = false; clearTimers() } } catch (_) { } },
+        dump: function () { try { return S.run ? JSON.stringify(S.run) : '' } catch (_) { return '' } }
+      }
+      api.verdict = verdict
+      setTimeout(function () { try { if ((lget('dshap.prof') || '') === 'steady') api.startSteady() } catch (_) { } }, 2500)
+      return api
+    })()
+
     // ============================== 样式 ==============================
     var STYLE_ID = 'annotation-for-dsh-style'
     // 【第四十一刀·2026-12-05 内容可见性】读数：宿主不虚拟化，实测 rows=9552 / nodes=224682，
@@ -1425,6 +1817,7 @@ window.__ModuleLoader__.load({
     function tickCost(name, ms, extra) {
       try {
         var _d = Math.round(ms)
+        try { if (window.__pf) window.__pf.span(String(name), Number(ms) || 0) } catch (_pf0) { }
         if (_d >= 1) {
           var _e = Date.now()
           ATTR_SPAN.push({ n: String(name), s: _e - _d, e: _e, x: String(extra || '') })
@@ -1499,6 +1892,7 @@ window.__ModuleLoader__.load({
         if (!lg) { lg = []; window.__dshapCurLog = lg }
         lg.push({ g: t, at: Date.now() })
         if (lg.length > 120) lg.splice(0, lg.length - 120)
+        try { if (window.__pf) window.__pf.mark(t) } catch (_pfm) { }
       } catch (_) { /* ignore */ }
     }
     try { window.__dshapMark = attrMark } catch (_) { /* ignore */ }
@@ -4113,13 +4507,36 @@ window.__ModuleLoader__.load({
           return m[1]
         }
         function dshapRowByKey(sk) {
-          var part = dshapRowKeyProbe(sk)
+          var key = String(sk || '')
+          if (key === '') return null
+          // 2026-12-23【认行精确一刀】runB 读数（05:48:56）：点 #13 后 jumpFast 滚到的
+          //   scrollKey 是 `["14:assistant-step391:6","reasoning"]`——旧代码用 *= 子串匹配，
+          //   先撞上 reasoning 分组行（anchor-key 是 JSON 数组、含节点键），真正的正文行
+          //   anchor-key 是纯 `14:assistant-step391:6`，反而没被选中。结果官方导航先到对位置，
+          //   插件又把它滚去分组行（用户看到「到了一下又闪开」），还多烧 8 秒全表扫描。
+          //   现在：① 精确相等优先；② 子串兜底跳过 `[` 开头的分组键。
+          var exactSel = ['data-chat-anchor-key', 'data-focus-anchor-key', 'data-chat-node-key', 'data-chat-flow-key']
+          for (var xi = 0; xi < exactSel.length; xi++) {
+            var exList = []
+            try { exList = document.querySelectorAll('[' + exactSel[xi] + ']') } catch (_qe) { exList = [] }
+            for (var xj = 0; xj < exList.length; xj++) {
+              var xe = exList[xj]
+              if (xe && xe.isConnected && String(xe.getAttribute(exactSel[xi]) || '') === key) return xe
+            }
+          }
+          var part = dshapRowKeyProbe(key)
           if (part === '') return null
           var sel = ['data-chat-node-key', 'data-chat-anchor-key', 'data-chat-flow-key']
           for (var i = 0; i < sel.length; i++) {
-            var el = null
-            try { el = document.querySelector('[' + sel[i] + '*="' + part + '"]') } catch (_q) { el = null }
-            if (el !== null && el.isConnected) return el
+            var cand = []
+            try { cand = document.querySelectorAll('[' + sel[i] + '*="' + part + '"]') } catch (_q) { cand = [] }
+            for (var ci = 0; ci < cand.length; ci++) {
+              var el = cand[ci]
+              if (el === null || !el.isConnected) continue
+              var av = String(el.getAttribute(sel[i]) || '')
+              if (av.charAt(0) === '[') continue
+              return el
+            }
           }
           return null
         }
@@ -4194,6 +4611,7 @@ window.__ModuleLoader__.load({
         //   而跳转这一拍真正需要的只是「目标行上的标号出现」。要它便宜，就只做这一件事。
         //   退让口：localStorage dshap.jumppaint='0' 恢复旧的「跳完跑全量 decorateAll」。
         function dshapPaintAfterJump(q) {
+          try { window.__pf && window.__pf.paintStart(String(q || '')) } catch (_pf19) { }
           try { _cullCache = null } catch (_cjp) { }
           var old = '0'
           try { old = localStorage.getItem('dshap.jumppaint') || '1' } catch (_jp2) { }
@@ -4234,6 +4652,7 @@ window.__ModuleLoader__.load({
           //   退回旧行为（到站自动打开）：localStorage dshap.jumpshow='1'
         }
         function dshapScrollToRow(el) {
+          try { window.__pf && window.__pf.scrollRow(el) } catch (_pf18) { }
           if (el === null || !el.isConnected) return
           var sc = null
           try { sc = document.querySelector('[data-conversation-scroll]') } catch (_q) { sc = null }
@@ -4284,6 +4703,7 @@ window.__ModuleLoader__.load({
           } catch (_) { /* 打卡失败绝不影响跳转 */ }
         }
         function jumpFast(text, color) {
+          try { window.__pf && window.__pf.fastIn(String(text || '')) } catch (_pf16) { }
           try { dshapJT('in') } catch (_) { /* ignore */ }
           var t0 = Date.now()
           // 【第一百五十八刀·2026-12-08 用户原话「我只要看那一个区块内的内容」＋「不要按什么一一口气打开」】
@@ -4485,6 +4905,7 @@ window.__ModuleLoader__.load({
           window.__dshapJumping = true
           try { progBar('⏳ 正在找这条…（' + n + ' 行）') } catch (_pb) { }
           function done(el) {
+            try { window.__pf && window.__pf.fastDone(el !== null, n, i) } catch (_pf17) { }
             try { dshapJT('done') } catch (_) { /* ignore */ }
             dshapProgBeat(false)   // 【第一百二十七刀】落地即停表
             window.__dshapJumping = false
@@ -5556,32 +5977,41 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
           return null
         }
         function findHostNavigator() {
+          var dbg = { el: '', hops: 0, maxHook: 0, fn: '', why: '' }
+          try { window.__dshapNavDbg = dbg } catch (_) { }
           try { if (window.__dshAnnNav && typeof window.__dshAnnNav.navigateToTurn === 'function') return window.__dshAnnNav } catch (_) { /* ignore */ }
           var el = null
           try { el = document.querySelector('[data-chat-following-tail]') || document.querySelector('[data-chat-flow-kind]') } catch (_) { el = null }
-          if (el === null) return null
+          if (el === null) { dbg.why = 'no-el'; return null }
+          dbg.el = el.hasAttribute('data-chat-following-tail') ? 'following-tail' : 'flow-kind'
           var fk = null
           try { for (var k in el) { if (k.indexOf('__reactFiber$') === 0) { fk = k; break } } } catch (_) { fk = null }
-          if (fk === null) return null
+          if (fk === null) { dbg.why = 'no-fiber-key'; return null }
           var node = el[fk]
           var hops = 0
-          while (node !== null && hops < 80) {
+          // 2026-12-23：原来只扫每层前 40 个 hook、80 层 fiber。useChatNavigation 在 ChatView 里排在
+          //   useChatScroll 内部靠后，ChatView 自身前面的 hook 很容易超过 40 → 永远摸不到把手（runB 实锤：
+          //   又退回手搓 hostLoadThroughJump，45.6s 才露出目标行）。放宽到 600 个 hook / 200 层。
+          while (node !== null && hops < 200) {
             var hk = node.memoizedState
             var nh = 0
-            while (hk !== null && nh < 40) {
+            while (hk !== null && hk.next !== undefined && nh < 600) {
               var ms = hk.memoizedState
               if (ms !== null && typeof ms === 'object' && typeof ms.navigateToTurn === 'function') {
+                dbg.hops = hops; dbg.maxHook = nh; dbg.why = 'found'
                 try { window.__dshAnnNav = ms } catch (_) { /* ignore */ }
-                console.log('[annotation跳转] 官方翻页把手已拿到（fiber 第 ' + hops + ' 层）')
+                console.log('[annotation跳转] 官方翻页把手已拿到（fiber 第 ' + hops + ' 层 / 第 ' + nh + ' 个 hook）')
                 return ms
               }
               hk = hk.next
               nh++
             }
+            if (nh > dbg.maxHook) dbg.maxHook = nh
             node = node.return
             hops++
           }
-          console.log('[annotation跳转] 没摸到官方把手（宿主内部结构变了）→ 走快速翻页链')
+          dbg.hops = hops; dbg.why = 'not-found'
+          try { console.log('[annotation跳转] 没摸到官方把手（宿主内部结构变了）→ 走快速翻页链') } catch (_) { }
           return null
         }
         /** A方案主开关：调一次官方 loadThrough，让宿主自己连翻页把目标 seq 挂出来；
@@ -5719,12 +6149,9 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
                ⇒ 明明已经搬到位却判"没挂出"，再赔上一次 4914 行的全文扫描。
                宿主源码实证（asar `dsh-client-ui-chat/lib/client.js`）：每行都渲染
                `"data-chat-turn": turn` ⇒ 用 sk 里能读到的轮次直接认行，键对不上也能落地。 */
-            if (row === null) {
-              try {
-                var _tm93 = String(sk || '').match(/assistant-step(\d+)/)
-                if (_tm93 !== null) row = document.querySelector('[data-chat-turn="' + _tm93[1] + '"]')
-              } catch (_t93) { row = null }
-            }
+            // 2026-12-23【跳准一刀】：删掉按 [data-chat-turn="N"] 猜行的兜底。
+            //   宿主每一行（user/assistant-step/tool…）都带同一个 data-chat-turn，querySelector 只取
+            //   文档序第一行，同轮里必然指错行。到达判据只认行的 data-chat-anchor-key（= 标注键）精确匹配。
             return (row !== null && row.isConnected) ? row : null
           }
           // 2026-11-30 刀7（用户「还是慢呀」）：锚键对不上时（旧标注键格式不同 / 宿主换了 key）
@@ -5755,10 +6182,69 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
               localStorage.setItem('dshap.jumpStat', JSON.stringify(rec))
             } catch (_) { /* ignore */ }
           }
+          // 2026-12-23【落点锁一刀】：runB 读数——滚到目标行后 raf2 top=678 在视口内，约 1 秒后
+          //   同一行变成 top=2397/h=545（在视口下方）：宿主的历史/排版在主线程忙完后继续长高，把行推走。
+          //   落地后 2.8 秒内做几次复量，行跑出视口就再滚回它（新跳转用 token 取消旧补滚）。
+          function dshapRelockRow(skR) {
+            try {
+              var tk = ((window.__dshapRelockToken | 0) + 1) | 0
+              window.__dshapRelockToken = tk
+              // 2026-12-23【relock 读数】上一版只做不记，无法回答「relock 有没有生效」。
+              //   现在每次复量把 {d=延迟ms, top, h, vh, act=是否补滚, key} 写进 dshap.relock。
+              //   读法：act:true 的条数>0＝确实补滚过；最后一条 top 在 [8, vh-8] 内＝最终停在视口内。
+              var recR = []
+              window.__dshapRelockRec = recR
+              function flushR() { try { localStorage.setItem('dshap.relock', JSON.stringify({ sk: String(skR || ''), v: 'p2', ts: Date.now(), rec: recR })) } catch (_fl) { } }
+              flushR()
+              var ds = [140, 360, 750, 1300, 2000, 2800, 4500, 7000]
+              for (var di = 0; di < ds.length; di++) {
+                (function (delay) {
+                  setTimeout(function () {
+                    try {
+                      if (window.__dshapRelockToken !== tk) return
+                      if (window.__dshapJumpAbort) return
+                      var rw = ltRowOf(skR)
+                      if (rw === null || !rw.isConnected) { recR.push({ d: delay, gone: 1, ts: Date.now() }); flushR(); return }
+                      var rb = rw.getBoundingClientRect()
+                      var vh = window.innerHeight || document.documentElement.clientHeight || 0
+                      var out = (vh > 0) && (rb.top < 8 || rb.bottom > vh - 8)
+                      var actR = false
+                      if (rb.height > 0 && out) { dshapScrollToRow(rw); actR = true }
+                      var rb2 = actR ? rw.getBoundingClientRect() : rb
+                      recR.push({ d: delay, top: Math.round(rb2.top), h: Math.round(rb2.height), vh: vh, act: actR, key: String(rw.getAttribute('data-chat-anchor-key') || ''), ts: Date.now() })
+                      flushR()
+                    } catch (_rl1) { }
+                  }, delay)
+                })(ds[di])
+              }
+            } catch (_rl2) { }
+          }
+          // 2026-12-23【直达一刀】官方导航/loadThrough 已经把正文行挂进 DOM 且精确命中 anchor-key 时，
+          //   不再绕回 jumpTo/jumpFast 做第二次全表扫描（runA 05:48:48→56 白烧 8 秒，还滚错 reasoning 行）。
+          //   直接滚这一行 → 锁位 → 局部重画标号。
+          function dshapDirectLand(row, skD, textD, t0D, howD) {
+            try { window.__dshAnnJumpHint = { row: row, text: String(textD || ''), ts: Date.now() } } catch (_dl0) { }
+            try { window.__pf && window.__pf.fastIn(String(textD || '')) } catch (_dl1) { }
+            try { dshapScrollToRow(row) } catch (_dl2) { }
+            try { window.__dshapFastHit = Date.now() } catch (_dl3) { }
+            try { window.__dshapJumping = false } catch (_dl4) { }
+            try { window.__dshapJumpMode = 0 } catch (_dl5) { }
+            var msD = Math.max(0, Date.now() - (Number(t0D) || Date.now()))
+            try { progBar('✓ 到了（' + msD + 'ms）') } catch (_dl6) { }
+            try { localStorage.setItem('dshap.jumpStat', JSON.stringify({ ok: true, how: String(howD || 'direct'), sk: String(skD || ''), ms: msD, ts: Date.now() })) } catch (_dl7) { }
+            try { dshapRelockRow(skD) } catch (_dl8) { }
+            try { setTimeout(function () { try { dshapPaintAfterJump(String(textD || '')) } catch (_dl9) { } }, 80) } catch (_dl10) { }
+            try { repaintMarkers() } catch (_dl11) { }
+            return true
+          }
           function ltLand(row, byText) {
+            if (byText !== true && row !== null && row.isConnected) {
+              try { return dshapDirectLand(row, sk, text, window.__dshapJumpT0 || Date.now(), 'lt-direct') } catch (_dld) { }
+            }
             try { window.__dshAnnJumpHint = { row: row, text: String(text || ''), ts: Date.now() } } catch (_) { /* ignore */ }
             var ok = false
             try { ok = jumpTo(text, color) } catch (_) { ok = false }
+            if (ok === true) { try { dshapRelockRow(sk) } catch (_rl0) { } }
             // 2026-12-02 分段计时表·定位段：jumpTo 内部读数（find=找行 scroll=滚动钉位）
             try { if (ok === true && window.__dshAnnJumpMs) console.log('[跳转分段] 定位段 find=' + window.__dshAnnJumpMs.find + 'ms scroll=' + window.__dshAnnJumpMs.scroll + 'ms') } catch (_) { /* ignore */ }
             if (ok === true && window.__dshAnnPagingAt === stamp) {
@@ -5854,6 +6340,7 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
                   if (isFinite(_bs96) && (_bs96 - target) > _step96) target = Math.floor(_bs96 - _step96)
                 } catch (_b96) { /* 读不到 baseSeq 就不限幅，走老路 */ }
               }
+              try { window.__pf && window.__pf.armJump({ sid: sid, sk: sk, text: text, seqGuess: seqGuess, target: target, baseSeq: Number(face.baseSeq), ltLeft: hostNavJump._ltLeft, tLT: tLT }) } catch (_pf10) { }
               console.log('[annotation跳转] 走宿主官方 loadThrough(seq=' + target + ')' + (n === 0 ? '' : '（全量兜底）'))
               // 【第一百二十四刀·J 2026-12-07】用户原话「K 并发等看完读数再说」——这一刀纯取证，不改任何逻辑。
               //   要回答的问题：宿主这段时间到底发了多少个取上下文的请求？串行还是重叠？各自多久？成没成？
@@ -5911,7 +6398,7 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
               } catch (_cw124) { window.__dshapCtxWin = null }
               var settled = false
               hostNavJump._ltSettledAt = 0   // 2026-12-02 分段计时：0=还没完成
-              function after() { settled = true; try { if (window.__dshapBeat) window.__dshapBeat.phase = 'render' } catch (_b127) { }; try { if (!hostNavJump._ltSettledAt) hostNavJump._ltSettledAt = Date.now() } catch (_) { /* ignore */ } }
+              function after() { settled = true; try { if (window.__dshapBeat) window.__dshapBeat.phase = 'render' } catch (_b127) { }; try { if (!hostNavJump._ltSettledAt) hostNavJump._ltSettledAt = Date.now() } catch (_) { /* ignore */ } try { window.__pf && window.__pf.settle() } catch (_pfs) { } }
               try {
                 var pr = face.loadThrough(target)
                 if (pr !== null && typeof pr === 'object' && typeof pr.then === 'function') pr.then(after, after)
@@ -5926,12 +6413,14 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
               //   十几页叠起来＝主线程烧穿。15 秒 > 本函数 poll 上限 4.2 秒，不会长期沉默。
               try { window.__dshapLandPause = Date.now() + 15000 } catch (_lp82) { /* ignore */ }
               function poll() {
+                try { window.__pf && window.__pf.tick(Date.now() - tLT, settled, face) } catch (_pft) { }
                 // 【第一百三十七刀】取消口提到最前：旧版装在 settled/stall 分支之后(@L5086)，
                 //   那之前就有三条 return 把活交给接力或翻页链 ⇒ 取消永远轮不到执行。
                 try { if (window.__dshapJumpAbort) { progEta._running = false; progStopClock(); try { jumpStatSet({ ok: false, how: 'cancelled', ms: Date.now() - tLT }) } catch (_jc0) { }; return } } catch (_ga1) { }
                 if (window.__dshAnnPagingAt !== stamp) return   // 已被新的跳转接管
                 var row = ltRowOf(sk)
                 if (row !== null) {
+                  try { window.__pf && window.__pf.rowFound(row) } catch (_pfr) { }
                   // 2026-12-02 分段计时表（用户「瓶颈在哪，是渲染还是定位」）：IO段 vs 渲染尾
                   try {
                     var _now = Date.now(); var _st = hostNavJump._ltSettledAt || 0
@@ -6006,6 +6495,7 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
                 if (settled === true && !grown && (Date.now() - tLT) < 1500) { jT(poll, 60); return }
                 if (settled === true || waited > (busy95 ? 9000 : 4200) || (!busy95 && stalled > 1600)) {
                   try { localStorage.setItem('dshap.ltExit', JSON.stringify({ seq: target, waited: waited, stalled: stalled, settled: settled, grown: grown, m0: hostNavJump._ltMounted0, m1: mountedNow, rows: waited, ts: Date.now() })) } catch (_e94) { }
+                  try { window.__pf && window.__pf.ltExit({ settled: settled, waited: waited }) } catch (_pfl) { }
                   // 【第二百一十一刀】settled 却没挂出目标行＝老键认不出新行：当场按原文再认一次，
                   //   找到就滚过去＋画标号，不再交回死路。
                   if (settled === true) {
@@ -6088,12 +6578,14 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
             hostNavJump._ltMovedAt = Date.now()
             return stage(0)
           }
-          function fireNav(nav) {
+          function fireNav(nav, turnForced, seqForced) {
             // 2026-11-30 刀3：旧版传 anchor.kind='stale' + turn=null，宿主两条判定全不认
             //   （kind 只认 'loaded'|'unloaded'；landJump 靠 scrollToTurn(turn)，null 永远落不了地
             //   → 整段历史翻完再静默失败＝用户看到的「开了半天说找不到」）。现在按真契约传。
-            var turnUse = null
-            var seqUse = seq
+            // 2026-12-23：调用方（hostNavJump）已从 sk 里解析出宿主轮号并查到真实 seq 时，直接采用。
+            var _navForced = (typeof turnForced === 'number' && isFinite(turnForced) && turnForced >= 0 && typeof seqForced === 'number' && isFinite(seqForced) && seqForced > 0)
+            var turnUse = (typeof turnForced === 'number' && isFinite(turnForced) && turnForced >= 0) ? turnForced : null
+            var seqUse = (typeof seqForced === 'number' && isFinite(seqForced) && seqForced > 0) ? seqForced : seq
             // 方案A（m01089）：建标注时存下的轮次优先——重启后不必再从纤维里推断。
             try {
               var tm0 = JSON.parse(localStorage.getItem(turnsKey()) || '{}') || {}
@@ -6124,6 +6616,9 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
                 }
               } catch (_bwx) { /* ignore：补不上不影响本次跳转 */ }
             } catch (_rj) { /* 摸不到梯子就走下面翻页链，不拿 turn=null 去空翻 */ }
+            // 2026-12-23：调用方已从标注键解析出轮号并查到 seq 时，以它为准（不信可能过期的快照/纤维缓存）。
+            if (_navForced) { turnUse = turnForced; seqUse = seqForced }
+            try { localStorage.setItem('dshap.fireDbg', JSON.stringify({ turnForced: turnForced, seqForced: seqForced, turnUse: turnUse, seqUse: seqUse, forced: _navForced, ts: Date.now() })) } catch (_fd0) { }
             if (turnUse === null) {
               // 宿主 landJump 靠 scrollToTurn(turn)：turn 为空＝必然落不了地（旧版就是这样白翻完历史再报找不到）。
               // 摸不到轮次表就直接交回翻页链，让它一页一页验，别烧一次全量加载。
@@ -6150,7 +6645,9 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
               return false
             }
             console.log('[annotation跳转] 走官方翻页 loadThrough（turn=' + turnUse + ' seq≈' + seqUse + '）')
+            try { localStorage.setItem('dshap.fireDbg2', JSON.stringify({ turnUse: turnUse, seqUse: seqUse, refuse: _refuse17, navHas: !!(nav && typeof nav.navigateToTurn === 'function'), ts: Date.now() })) } catch (_fd1) { }
             try { nav.navigateToTurn({ turn: turnUse, prompt: '', response: '', anchor: { kind: 'unloaded', seq: seqUse } }) } catch (e) {
+              try { localStorage.setItem('dshap.fireDbg3', JSON.stringify({ err: String(e && e.message || e), ts: Date.now() })) } catch (_fd2) { }
               console.log('[annotation跳转] 官方把手调用失败 →', e && e.message)
               return false
             }
@@ -6161,26 +6658,50 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
             try { row = document.querySelector('[data-chat-anchor-key="' + sk + '"]') } catch (_) { row = null }
             if (row === null) { try { row = document.querySelector('[data-focus-anchor-key="' + sk + '"]') } catch (_2) { row = null } }
             if (row !== null && row.isConnected) {
+              try { dshapDirectLand(row, sk, text, window.__dshapJumpT0 || t0, 'official-direct'); return } catch (_dlp) { }
               try { window.__dshAnnJumpHint = { row: row, text: String(text || ''), ts: Date.now() } } catch (_) { /* ignore */ }
               var ok = false
               try { ok = jumpTo(text, color) } catch (_) { ok = false }
               if (ok === true && window.__dshAnnPagingAt === stamp) {
                 try { window.__dshAnnLoadMoreTries = 0 } catch (_) { /* ignore */ }
+                try { dshapRelockRow(sk) } catch (_rlo) { }
                 try { repaintMarkers() } catch (_) { /* ignore */ }
                 return
               }
             }
-            if (Date.now() - t0 < 8000) { jT(pollNav, 150); return }
-            console.log('[annotation跳转] 官方翻页 8 秒没挂出目标 → 退回快速翻页链')
-            try { if (jumpTo(text, color) === true && window.__dshAnnPagingAt === stamp) { try { window.__dshAnnLoadMoreTries = 0 } catch (_) { /* ignore */ }; try { repaintMarkers() } catch (_) { /* ignore */ } } } catch (_3) { /* ignore */ }
+            // 2026-12-23：官方导航（navigateToTurn）结束后宿主会自己 reconcile 并用它的行表 scrollToTurn 落地；
+            //   这里只负责观测与上色，超时不再回退 jumpTo（否则会重入 hostNavJump 把同一趟跳转重启一遍）。
+            if (Date.now() - t0 < 90000) { jT(pollNav, 150); return }
+            console.log('[annotation跳转] 官方导航 90 秒内目标行未在 DOM 出现（宿主可能已用自己行表落地）')
           }
           jT(pollNav, 150)
           return true
           }
-          // 刀1 优先：官方 loadThrough 不需要轮次号，重启后照样成立；旧的两条只当兜底。
+          // 2026-12-23【跳不准一刀】：优先走宿主官方 navigator.navigateToTurn。
+          //   宿主实现（dsh-client-ui-chat ChatNavigation）：navigateToTurn(item) → input.loadThrough(seq)
+          //   → settle 后 rAF reconcile() → landJump() → viewport.scrollToTurn(item.turn)（用宿主自己的
+          //   turns 表按轮号找锚行再 align），全程由宿主维护 jump/preserving/reading 状态。
+          //   旧版先走手搓的 hostLoadThroughJump：自己调 face.loadThrough + 自己用 DOM 猜行，
+          //   既不更新宿主 jump 状态，到达判据还会把同轮号的任意一行当成目标（runA：实际落到 step460/514）。
+          //   现在官方导航优先，手搓 loadThrough 仅当找不到 navigator 时兜底。
+          if (_turn90 >= 0 && seq > 0) {
+            var navO = null
+            try { navO = findHostNavigator() } catch (_nvo) { navO = null }
+            if (navO !== null) {
+              try { var _sidO = readCurrentSessionId(); window.__pf && window.__pf.armJump({ sid: _sidO, sk: sk, text: text, seqGuess: seq, target: seq, baseSeq: -1, ltLeft: hostNavJump._ltLeft, tLT: Date.now(), via: 'official' }) } catch (_pfo) { }
+              try { localStorage.setItem('dshap.navTry', JSON.stringify({ stage: 'pre', turn: _turn90, seq: seq, sk: sk, sid: _sidO, ts: Date.now() })) } catch (_nt0) { }
+              try { progShow('官方导航：正在把上下文加载到目标位置…') } catch (_pso) { /* ignore */ }
+              var okO = false
+              try { okO = fireNav(navO, _turn90, seq) } catch (_fo) { okO = false }
+              try { localStorage.setItem('dshap.navTry', JSON.stringify({ stage: 'post', turn: _turn90, seq: seq, ok: okO, ts: Date.now() })) } catch (_nt1) { }
+              if (okO === true) return true
+            } else {
+              try { localStorage.setItem('dshap.navTry', JSON.stringify({ stage: 'no-nav', turn: _turn90, seq: seq, dbg: window.__dshapNavDbg || null, ts: Date.now() })) } catch (_nt2) { }
+            }
+          }
           if (hostLoadThroughJump(seq) === true) return true
           var nav0 = findHostNavigator()
-          if (nav0 !== null) return fireNav(nav0)
+          if (nav0 !== null) return fireNav(nav0, _turn90 >= 0 ? _turn90 : undefined, seq)
           // 2026-11-30 重启病根治（用户原话「开了半天，最后你告诉我找不到」）：刚重启那会儿
           //   React fiber 还没挂出 navigateToTurn 把手，旧版当场 return false → 掉进 B 链
           //   慢翻页/按钮缺失即放弃。现在每 250ms 重摸把手，最多 2.5 秒；期间进度条给反馈。
@@ -7633,6 +8154,7 @@ try {
 } catch (_) { /* ignore */ }
 
         function applyMarkerState() {
+          try { window.__pf && window.__pf.mark('applyMarkerState') } catch (_pfa) { }
           try {
             var custom = readColor()
             var sig = String(custom)
@@ -8864,7 +9386,7 @@ try {
           // 2026-12-01 刀B（版本串三处打架）：这一行才是**真被渲染**的页脚；
           //   L8529 的 ANN_FOOT_TEXT 常量从没上屏，改版本号只改这里。
           //   数值以用户 2026-12-03 拍板的统一号 **v1.7.5** 为准（页脚 + 自检「关于」两处同值）。
-lf.innerHTML = 'dsh-xwide-annotation <b>v1.8.77</b> · 2026-12-12 换会话自动补缓存 ＋ 颜色只认本对话<br>'
+ lf.innerHTML = 'dsh-xwide-annotation <b>v1.8.90</b> · 2026-12-23 跳转走宿主官方导航 ＋ 认行精确 ＋ 落点锁带读数<br>'
              + '适配 DeepSeek Harness <b>0.2.x</b>（实测 0.2.21 / Electron）<br>'
             + '原作者 <a href="https://github.com/omdsh-dev/dsh-annotation" target="_blank" rel="noreferrer">omdsh-dev（MIT）</a>'
             + ' · 发布页：<a href="https://github.com/XWIDE/dsh-xwide-annotation" target="_blank" rel="noreferrer">github.com/XWIDE/dsh-xwide-annotation</a><br>'
@@ -14471,7 +14993,7 @@ exports.name = 'dsh-xwide-annotation'
 
   // 诊断文字集中到浮窗：这两段在插件装载时就绪，不依赖配色面板是否被打开过（2026-11-27）。
   var ANN_HINT_TEXT = 'v2.0：实测你的浮标停在**顶边 y=0**——那是窗口标题栏区，点击被系统吃掉、网页永远收不到事件（所以计数恒 #0）。现在存档位置自动作废并回到右下角，拖动也不许再进顶部 64px 以内。'
-  var ANN_FOOT_TEXT = 'dsh-xwide-annotation v1.8.77 · 2026-12-12 全部激活分批推进＋不显示的条目自动记账 / 适配 DeepSeek Harness 0.2.x（实测 0.2.21 / Electron）/ 原作者 omdsh-dev · dsh-annotation v1.4.11（MIT）· 发布页 github.com/XWIDE/dsh-xwide-annotation / X-WIDE · B 站 374064919 · xiupk@sina.com.cn'
+   var ANN_FOOT_TEXT = 'dsh-xwide-annotation v1.8.90 · 2026-12-23 跳转走宿主官方导航＋认行精确＋落点锁带读数 / 适配 DeepSeek Harness 0.2.x（实测 0.2.21 / Electron）/ 原作者 omdsh-dev · dsh-annotation v1.4.11（MIT）· 发布页 github.com/XWIDE/dsh-xwide-annotation / X-WIDE · B 站 374064919 · xiupk@sina.com.cn'
   // 2026-12-03 用户原话「框里的数据移到…红框的位置」：把原来印在**页脚**的三行
   //   （上次跳转 / 诊断 / 慢拍）搬到自检浮窗里「阈值」那行下面。
   //   自检面板走 textContent（:9282），所以这里出的是**纯文本**，不带任何 <b>。
@@ -15194,7 +15716,8 @@ exports.name = 'dsh-xwide-annotation'
               markDirty(mm.target)
             }
           }
-          harvest()
+          var _pfh0 = window.__pf ? Date.now() : 0
+          try { harvest() } finally { if (_pfh0 && window.__pf) { try { window.__pf.span('harvest.mo', Date.now() - _pfh0) } catch (_pfh1) { } } }
         })
         var root = document.querySelector('[data-chat-flow]') || document.body
         if (root) mo.observe(root, { childList: true, subtree: true })
@@ -15211,6 +15734,7 @@ exports.name = 'dsh-xwide-annotation'
     function harvestTimed() {
       var _h0 = Date.now()
       try { return harvest() } finally {
+        try { window.__pf && window.__pf.span('harvest', Date.now() - _h0) } catch (_pf20) { }
         try {
           if (localStorage.getItem('dshap.hstat') !== '0') {
             var _dt = Date.now() - _h0
