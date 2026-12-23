@@ -30,7 +30,7 @@
 </div>
 
 <p align="center">
-  <img src="https://badgen.net/badge/license/MIT/blue" alt="license">
+  <a href="https://github.com/the-shop/mitnc/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="license: MITNC-1.0"></a>
 </p>
 <img width="2940" height="1770" alt="image" src="https://github.com/user-attachments/assets/c3186efc-44d3-4e7f-9523-1902d9d037e9" />
 <img width="2940" height="1770" alt="image" src="https://github.com/user-attachments/assets/0b48ac02-4648-4b94-8d8f-344f8b7c25b4" />
@@ -257,7 +257,11 @@ Environments without a service manager (e.g. some containers) often need **no re
 
 ## License
 
-MIT
+**MIT + NO CLAUDE License ([MITNC-1.0](https://github.com/the-shop/mitnc/blob/main/LICENSE))** — `SPDX-License-Identifier: LicenseRef-MITNC-1.0`.
+
+MIT-style permissions for everyone, **except Anthropic, PBC** and its affiliates, personnel acting on its behalf, and Anthropic-operated crawlers / training / evaluation pipelines (see Section 2 of [LICENSE](./LICENSE)); all text-and-data-mining rights are reserved.
+
+The upstream work (**omdsh-dev**, MIT) keeps its original copyright notice and MIT terms verbatim at the end of the same file, under `UPSTREAM NOTICE`.
 
 ---
 

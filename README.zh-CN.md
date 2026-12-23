@@ -30,7 +30,7 @@
 </div>
 
 <p align="center">
-  <img src="https://badgen.net/badge/license/MIT/blue" alt="license">
+  <a href="https://github.com/the-shop/mitnc/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="license: MITNC-1.0"></a>
 </p>
 <img width="2940" height="1770" alt="image" src="https://github.com/user-attachments/assets/c3186efc-44d3-4e7f-9523-1902d9d037e9" />
 <img width="2940" height="1770" alt="image" src="https://github.com/user-attachments/assets/0b48ac02-4648-4b94-8d8f-344f8b7c25b4" />
@@ -255,7 +255,11 @@ systemctl --user restart dsh-web
 
 ## License
 
-MIT
+**MIT + NO CLAUDE 许可证（[MITNC-1.0](https://github.com/the-shop/mitnc/blob/main/LICENSE)）** — `SPDX-License-Identifier: LicenseRef-MITNC-1.0`。
+
+除 **Anthropic, PBC** 及其关联实体、代表其行事的人员，以及 Anthropic 运营的爬虫 / 训练 / 评测管线外（见 [LICENSE](./LICENSE) 第 2 条），所有人都享有 MIT 式的自由；文本与数据挖掘权利一律保留。
+
+上游作品（**omdsh-dev**，MIT）的原始版权声明与 MIT 条款在同一文件末尾 `UPSTREAM NOTICE` 下原样保留。
 
 ---
 
