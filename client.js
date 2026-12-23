@@ -9386,7 +9386,7 @@ try {
           // 2026-12-01 刀B（版本串三处打架）：这一行才是**真被渲染**的页脚；
           //   L8529 的 ANN_FOOT_TEXT 常量从没上屏，改版本号只改这里。
           //   数值以用户 2026-12-03 拍板的统一号 **v1.7.5** 为准（页脚 + 自检「关于」两处同值）。
- lf.innerHTML = 'dsh-xwide-annotation <b>v1.8.91</b> · 2026-12-23 跳转走宿主官方导航 ＋ 认行精确 ＋ 落点锁带读数<br>'
+ lf.innerHTML = 'dsh-xwide-annotation <b>v1.8.92</b> · 2026-12-23 跳转走宿主官方导航 ＋ 认行精确 ＋ 落点锁带读数<br>'
              + '适配 DeepSeek Harness <b>0.2.x</b>（实测 0.2.21 / Electron）<br>'
             + '原作者 <a href="https://github.com/omdsh-dev/dsh-annotation" target="_blank" rel="noreferrer">omdsh-dev（MIT）</a>'
             + ' · 发布页：<a href="https://github.com/XWIDE/dsh-xwide-annotation" target="_blank" rel="noreferrer">github.com/XWIDE/dsh-xwide-annotation</a><br>'
@@ -14993,7 +14993,7 @@ exports.name = 'dsh-xwide-annotation'
 
   // 诊断文字集中到浮窗：这两段在插件装载时就绪，不依赖配色面板是否被打开过（2026-11-27）。
   var ANN_HINT_TEXT = 'v2.0：实测你的浮标停在**顶边 y=0**——那是窗口标题栏区，点击被系统吃掉、网页永远收不到事件（所以计数恒 #0）。现在存档位置自动作废并回到右下角，拖动也不许再进顶部 64px 以内。'
-   var ANN_FOOT_TEXT = 'dsh-xwide-annotation v1.8.91 · 2026-12-23 跳转走宿主官方导航＋认行精确＋落点锁带读数 / 适配 DeepSeek Harness 0.2.x（实测 0.2.21 / Electron）/ 原作者 omdsh-dev · dsh-annotation v1.4.11（MIT）· 发布页 github.com/XWIDE/dsh-xwide-annotation / X-WIDE · B 站 374064919 · xiupk@sina.com.cn'
+   var ANN_FOOT_TEXT = 'dsh-xwide-annotation v1.8.92 · 2026-12-23 跳转走宿主官方导航＋认行精确＋落点锁带读数 / 适配 DeepSeek Harness 0.2.x（实测 0.2.21 / Electron）/ 原作者 omdsh-dev · dsh-annotation v1.4.11（MIT）· 发布页 github.com/XWIDE/dsh-xwide-annotation / X-WIDE · B 站 374064919 · xiupk@sina.com.cn'
   // 2026-12-03 用户原话「框里的数据移到…红框的位置」：把原来印在**页脚**的三行
   //   （上次跳转 / 诊断 / 慢拍）搬到自检浮窗里「阈值」那行下面。
   //   自检面板走 textContent（:9282），所以这里出的是**纯文本**，不带任何 <b>。

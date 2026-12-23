@@ -1,3 +1,13 @@
+## [1.8.92] - 2026-12-23（许可证改为 MITNC-1.0；代码与 1.8.91 相同）
+
+### 为什么再来一号
+- 仓库 `LICENSE` 已从 MIT 换成 **MIT + NO CLAUDE License (MITNC-1.0)**，但已发布的 `1.8.91` tarball 里装的仍是旧 MIT，而 registry 不允许覆盖发布 ⇒ 只能发新号，下游才拿得到新证。
+- `package.json` 根字段改为 `"license": "SEE LICENSE IN LICENSE"`（SPDX 自定义标识是 `LicenseRef-MITNC-1.0`）；嵌套的 `upstreamLicense: MIT` 保留不动。
+- 上游 **omdsh-dev** 的版权声明与 MIT 全文在 `LICENSE` 末尾 `UPSTREAM NOTICE` 下原样保留（衍生作品义务）。
+
+### 读数
+- 许可证提交 `116c222`（远端 `main` 回读 match=True）；pack 清单 `.bak` 命中 **0**、`total files: 30`、`LICENSE` 6.9 kB 在包内。
+
 ## [1.8.91] - 2026-12-23（发布物净化：tarball 内不再含 `.bak-*`；代码与 1.8.90 相同）
 
 ### 为什么再来一号
