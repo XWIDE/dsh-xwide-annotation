@@ -41,6 +41,10 @@
 
 形态：官方 **bundle 插件**（`dsh.bundle` + package.json `dsh.client` 声明，经 client-modules 注入浏览器端，Node half 为空实现）。**零核心改动**——不改 DSH 本体任何文件，`cordis.patch.yml` 仅一次 `insert` 自身 id，profile patch 保持 `[]`。
 
+## 1.8.91 新增（2026-12-23）
+
+- **发布物净化**：代码与 1.8.90 完全相同，重发一号是因为 1.8.90 的 npm tarball 里混进了 6 个 `.bak-*` 备份件（`files` 白名单会盖过 `.npmignore`）。备份件已挪到仓库外隔离区，并加了发布前硬断言——清单里出现 `.bak` 就不许 publish。已上线的 1.8.90 删不掉也覆盖不了（`403 … 绕过 2FA 的细粒度令牌不得执行此操作`），故标记 deprecated 指向本号。
+
 ## 1.8.90 新增（2026-12-23）
 
 - **跳转优先走宿主官方 `navigateToTurn`**：自建搬页链在 5000+ 行会话实测约 11 秒铺完、还会二次挪视口；官方导航命中后由宿主自己把行落地。关：`localStorage.dshap.officialnav='off'`。

@@ -1,3 +1,15 @@
+## [1.8.91] - 2026-12-23（发布物净化：tarball 内不再含 `.bak-*`；代码与 1.8.90 相同）
+
+### 为什么再来一号
+- `1.8.90` 的 npm tarball 里混进了 **6 个 `.bak-*` 备份件**（`README*.bak`、`LICENSE.bak`、`docs/USAGE.zh-CN.md.bak`）。根因：`package.json` 的 `files` 白名单会**盖过** `.npmignore`，白名单目录（仓库根本身、`docs/`）里的备份文件因此被一起打包。
+- 已发布的 `1.8.90` **删不掉也覆盖不了**：覆盖被 registry 拒（`You cannot publish over the previously published versions: 1.8.90`），删除被 token 策略拒（`403 … Granular access tokens that bypass two-factor authentication may not perform this action`）。故同代码发 `1.8.91`，并把 `1.8.90` 标 deprecated 指向本号。
+
+### 新增（发布闸）
+- **落盘前硬断言**：`npm pack --dry-run` 清单里出现任何 `.bak` 即禁止 publish；所有 `.bak-*` 一律挪到仓库目录外的隔离区 `dsh-xwide-annotation-baks-20261223/`（原件保留未删）。
+
+### 读数
+- 净化后 pack 清单 `total files: 30`、`.bak` 命中 0；`node --check client.js` / `lib/index.js` 均 exit 0。
+
 ## [1.8.90] - 2026-12-23（跳转落点：官方导航优先 ＋ 认行精确 ＋ 落点锁带读数）
 
 ### 修复

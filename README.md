@@ -41,6 +41,10 @@ Select any text in an assistant reply to annotate it (the annotation body may be
 
 Form: official **bundle plugin** (`dsh.bundle` + a `dsh.client` declaration in package.json, injected into the browser via client-modules; the Node half is an empty implementation). **Zero core changes** — no DSH files are touched; `cordis.patch.yml` only inserts its own id once, and the profile patch stays `[]`.
 
+## What's new in 1.8.91 (2026-12-23)
+
+- **Clean artifact only** — same code as 1.8.90, republished because the 1.8.90 tarball accidentally shipped six `.bak-*` backup files (the `files` whitelist overrides `.npmignore`). Those backups now live outside the repo, and a pre-publish assertion rejects any pack list containing `.bak`. The published `1.8.90` cannot be deleted or overwritten from npm (`403 … granular tokens that bypass 2FA may not perform this action`), so it is deprecated in favour of this version.
+
 ## What's new in 1.8.90 (2026-12-23)
 
 - **Jumps use the host's official `navigateToTurn` first.** The hand-rolled loader needed ~11 s to page a 5000-row session and then moved the viewport a second time; with the official navigator the host lands the row itself. Off switch: `localStorage.dshap.officialnav='off'`.
