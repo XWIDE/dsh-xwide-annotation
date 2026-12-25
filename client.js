@@ -2716,6 +2716,44 @@ window.__ModuleLoader__.load({
           sessKeys: _ss188 ? Object.keys(_ss188).slice(0, 14).join(',') : ''
         }))
       } catch (_b188) { /* ignore */ }
+      // 【会话接口探针·2026-12-25 00:13】清洗表实测：标注条目**全在别的会话桶里**(b5/4f/cb)，而当前页面 DOM
+      //   只有尾部 4 轮(step139-142) ⇒「点了卡／到不了」＝跳转不认识跨会话。要修必须先知道官方给了什么口：
+      //   上一版按 _ss91.search 写了一刀，但 sessKeys 里**没有 search**＝那刀白写(已认错)。这里一次性量真脸。
+      try {
+        if (window.__dshapFaceRun !== 1) {
+          window.__dshapFaceRun = 1
+          var _sf = ctx && ctx.sessions
+          var _pg = function (o) { try { return o ? Object.getOwnPropertyNames(Object.getPrototypeOf(o) || {}).slice(0, 44) : null } catch (_e0) { return 'ERR' } }
+          // 【2026-12-25 00:17】face 值实测被回传截到 300 字节 ⇒ 单独放宽；同时把参数个数(签名线索)一起量回来
+          var _mg = _sf && _sf.manager
+          var _face = { at: Date.now(), own: _sf ? Object.keys(_sf).slice(0, 30) : null, proto: _pg(_sf), mgrOwn: _mg ? Object.keys(_mg).slice(0, 30) : null, mgrProto: _pg(_mg), fns: {}, listShape: null }
+          var _cand = ['list', 'search', 'open', 'openSession', 'select', 'switchTo', 'switchSession', 'get', 'current', 'focus', 'reveal', 'navigate', 'activate', 'scope', 'sessionOf', 'loadThrough']
+          for (var _fi = 0; _fi < _cand.length; _fi++) { try { _face.fns[_cand[_fi]] = typeof (_sf && _sf[_cand[_fi]]) } catch (_e2) { _face.fns[_cand[_fi]] = 'THROW' } }
+          _face.arity = {}
+          try {
+            for (var _ai = 0; _ai < _cand.length; _ai++) { var _fn2 = _sf && _sf[_cand[_ai]]; if (typeof _fn2 === 'function') _face.arity[_cand[_ai]] = _fn2.length }
+          } catch (_e5) { }
+          try {
+            var _lr = (_sf && typeof _sf.list === 'function') ? _sf.list() : null
+            if (_lr && typeof _lr.then === 'function') {
+              _face.listShape = 'Promise'
+              _lr.then(function (v) {
+                try {
+                  var _a = Array.isArray(v) ? v : ((v && v.sessions) || [])
+                  _face.listN = _a.length; _face.itemKeys = _a[0] ? Object.keys(_a[0]).slice(0, 20) : null
+                  _face.first = _a[0] ? JSON.stringify(_a[0]).slice(0, 240) : null
+                  localStorage.setItem('dshap.face', JSON.stringify(_face))
+                } catch (_e3) { }
+              })
+            } else if (Array.isArray(_lr)) {
+              _face.listShape = 'Array'; _face.listN = _lr.length
+              _face.itemKeys = _lr[0] ? Object.keys(_lr[0]).slice(0, 20) : null
+              _face.first = _lr[0] ? JSON.stringify(_lr[0]).slice(0, 240) : null
+            } else { _face.listShape = String(typeof _lr) }
+          } catch (_e4) { _face.listShape = 'THROW:' + String(_e4).slice(0, 90) }
+          localStorage.setItem('dshap.face', JSON.stringify(_face))
+        }
+      } catch (_fz) { /* ignore */ }
       // 【第三十二刀·总闸 2026-12-05】用户第四次报「卡」，而我历次读数全来自本插件自己的计时器
       //   ⇒ 结构上证不了"卡是不是本插件造成的"。这里加一个**最外层**开关：控制台执行
       //     localStorage.setItem('dshap.off','1') 后完全退出重开 ⇒ 本插件**一行都不跑**
@@ -2728,6 +2766,8 @@ window.__ModuleLoader__.load({
         }
       } catch (_) { /* ignore */ }
       var sessions = ctx.sessions
+      // 【B刀·认本子·2026-12-24】把会话服务与界面切换服务挂出来，给下面「跨会话跳转」和回传探针用。
+      try { window.__dshapSessions = sessions; window.__dshapUiWs = (ctx && typeof ctx.get === 'function') ? (ctx.get('uiWorkspace') || null) : null } catch (_w91) { }
       /* 2026-11-27 修「重启软件后，标注的色彩/标记不显示」的第二刀：单实例顶替。
        * 读数依据：控制台 `[annotation] 批注拼稿失败: cannot get required service
        * "conversation" in inactive context`（栈 onKeyDown→attachAndSend）= 页面上还跑着
@@ -4171,7 +4211,7 @@ window.__ModuleLoader__.load({
             }
           } catch (_) { /* ignore */ }
           try {
-            localStorage.setItem(restoredStoreKey(), '[]')
+            annSetLS(restoredStoreKey(), '[]')
             try { dshapStoreInvalidate() } catch (_inv2) { /* ignore */ }
             persistRestored._sig = '[]'
             loadRestored._loadedKey = restoredStoreKey()
@@ -4676,12 +4716,50 @@ window.__ModuleLoader__.load({
               try { localStorage.setItem('dshap.locHidden', JSON.stringify({ how: 'scrollFallback', hop: hopA, hit: (meas !== el) ? 1 : 0, ts: Date.now() })) } catch (_lh0) { }
             }
             var sr = sc.getBoundingClientRect()
-            var want = sc.scrollTop + (r.top - sr.top) - (sr.height / 2 - r.height / 2)
-            sc.scrollTop = want
-            // 贴边时宿主有平滑定位，补一次"确实到位就收手"的核验
-            var after = meas.getBoundingClientRect()
-            if (after.top < sr.top || after.bottom > sr.bottom) {
-              sc.scrollTop = sc.scrollTop + (after.top - sr.top) - 24
+            // 【第二百三十四刀·落位居中＋平滑】用户原话：「点过去的时候…标注的东西应该是在画面的正中心，
+            //   而不是突然在上面或者在下面，比如在下面有的时候会被一些东西挡掉看不到，在上面你还得滚一下」。
+            //   旧行为两处病：① scrollTop 直接赋值＝瞬间跳（看着就是"突然"）；
+            //   ② 上面刚把居中算对，紧接着那段补救又把它钉到 (top − 24)＝贴顶，居中等于白算。
+            //   现在可用区取「容器 ∩ 视口」再上下各让 6%（避开底部输入框/顶栏遮挡），能居中就居中；
+            //   只有当这一行本身比可用区还高（几何上不可能居中）才退化为顶部留 24px，保证开头看得见。
+            //   平滑是异步的，所以延后一次再核验修一轮。关：localStorage dshap.center='off' → 回到旧的贴顶写法
+            var _ctrOff = false
+            try { _ctrOff = String(localStorage.getItem('dshap.center') || '') === 'off' } catch (_cc0) { }
+            var vhC = window.innerHeight || document.documentElement.clientHeight || sr.bottom
+            var topC = Math.max(sr.top, 0)
+            var botC = Math.min(sr.bottom, vhC)
+            if (!(botC > topC + 40)) { topC = sr.top; botC = sr.bottom }
+            var availC = botC - topC
+            var overC = Math.round(availC * 0.06)
+            var hC = r.height
+            var want = 0
+            if (_ctrOff) { want = sc.scrollTop + (r.top - sr.top) - (sr.height / 2 - hC / 2) }
+            else if (hC > 0 && hC + overC * 2 > availC) { want = sc.scrollTop + (r.top - topC) - 24 }
+            else { want = sc.scrollTop + (r.top - topC) - ((availC - hC) / 2) }
+            try { sc.scrollTo({ top: want, behavior: _ctrOff ? 'auto' : 'smooth' }) } catch (_sc2) { try { sc.scrollTop = want } catch (_sc3) { } }
+            if (!_ctrOff) {
+              var _fixC = function () {
+                try {
+                  if (window.__dshapJumpAbort) return
+                  if (!meas.isConnected) return
+                  var sr2 = sc.getBoundingClientRect()
+                  var after = meas.getBoundingClientRect()
+                  if (!(after.height > 0)) return
+                  var aTop = Math.max(sr2.top, 0)
+                  var aBot = Math.min(sr2.bottom, window.innerHeight || sr2.bottom)
+                  if (!(aBot > aTop + 40)) { aTop = sr2.top; aBot = sr2.bottom }
+                  var avail2 = aBot - aTop
+                  if (after.height + overC * 2 > avail2) {
+                    if (after.top < aTop - 8 || after.bottom > aBot + 8) { sc.scrollTop = sc.scrollTop + (after.top - aTop) - 24 }
+                    return
+                  }
+                  var midErr = (after.top + after.height / 2) - (aTop + avail2 / 2)
+                  if (Math.abs(midErr) > Math.max(12, avail2 * 0.08)) {
+                    try { sc.scrollTo({ top: sc.scrollTop + midErr, behavior: 'smooth' }) } catch (_f2) { sc.scrollTop = sc.scrollTop + midErr }
+                  }
+                } catch (_fc0) { }
+              }
+              try { setTimeout(_fixC, 340) } catch (_tm0) { }
             }
           } catch (_s2) {
             try { el.scrollIntoView({ block: 'center', behavior: 'auto' }) } catch (_s3) { }
@@ -4704,6 +4782,9 @@ window.__ModuleLoader__.load({
         }
         function jumpFast(text, color) {
           try { window.__pf && window.__pf.fastIn(String(text || '')) } catch (_pf16) { }
+          // 【#4 第二半·带上现成的键】调用方（列表行）本来就存着这条的 seqKey，
+          //   传进来就别再拿原文去全页反查了（jumpTrace 实测 sk=11101ms 独吞整趟）。
+          var _skHintJF = String(arguments.length > 2 ? (arguments[2] || '') : '')
           try { dshapJT('in') } catch (_) { /* ignore */ }
           var t0 = Date.now()
           // 【第一百五十八刀·2026-12-08 用户原话「我只要看那一个区块内的内容」＋「不要按什么一一口气打开」】
@@ -4713,20 +4794,70 @@ window.__ModuleLoader__.load({
           try {
             var sidT = (typeof readCurrentSessionId === 'function') ? String(readCurrentSessionId() || '') : ''
             if (sidT !== '') {
-              var lstT = JSON.parse(localStorage.getItem('dshap.items.' + sidT) || '[]')
+              // 【刀·2026-12-24 性能②治「点一下卡很久」】原来每点一次都把整份清单（实测≈473条、含全部原文）
+              //   JSON.parse 一遍再线性比文本 ⇒ 每次点击白烧一次大解析。现加一层解析缓存：
+              //   同一会话 + 同一原始串长度 = 同一份内容，直接复用上次解析结果（长度变了才重解析）。
+              //   fail-open：缓存不命中或异常一律照旧解析。
+              var rawT = localStorage.getItem('dshap.items.' + sidT) || '[]'
+              var lstT
+              try {
+                var cwT = window.__dshapItemsCache
+                if (cwT && cwT.sid === sidT && cwT.len === rawT.length && Array.isArray(cwT.arr)) lstT = cwT.arr
+                else { lstT = JSON.parse(rawT); window.__dshapItemsCache = { sid: sidT, len: rawT.length, arr: lstT } }
+              } catch (_cwT) { lstT = JSON.parse(rawT) }
               var seqT = 0
+              // 【探针·2026-12-24 分岔判据】skipSeq=0 有两种病，修法不同，先分清：
+              //   A＝清单里**一条都没匹配中**（前60字对不上）→ 要改匹配口径；
+              //   B＝匹配中了但**锚表查不出轮次** → 要给旧条目补兜底解析。
+              var _hitN = 0, _hitK = ''
               for (var iT = 0; iT < lstT.length; iT++) {
                 var itT = lstT[iT]
                 if (itT && String(itT.text || '').slice(0, 60) === String(text || '').slice(0, 60)) {
+                  _hitN++
+                  if (_hitK === '') { try { _hitK = String(itT.seqKey || '(none)').slice(0, 46) } catch (_hk0) { _hitK = '(err)' } }
                   // 【第二百一十一刀】老闸 typeof seqKey===number 从没放行过（seqKey 存的是字符串）；冒号前是块号不是seq
                   //   （第九十刀），真seq一律从轮次表/锚表按这条的键现查（桶＝当前会话自己的桶），查不到就不发快捷取文。
                   seqT = 0
                   try { var rq211 = annResolveAnchor(String(itT.seqKey || '')); if (rq211 !== null && rq211.seq > 0) seqT = rq211.seq } catch (_rq211) { }
                   if (!(seqT > 0) && typeof itT.seq === 'number' && itT.seq > 0) seqT = itT.seq
+                  // 【刀·2026-12-24 真路径补缓存兜底（用户原话「点了跳不过去」）】
+                  //   打卡实证：k=13:input-message889f → anchorMiss → skipSeq=0，因为 DOM 轮次表查不出这条旧标注
+                  //   （n=121 行里键对不上）。而正文缓存 __dshapTextCache.find() 返回的就是真 seq（点「全文」能读出内容＝它命中过）。
+                  //   所以这里查不到时再问一次缓存；问到就用，问不到照旧不发快捷取文＝fail-open，不改既有行为。
+                  if (!(seqT > 0)) {
+                    try {
+                      var _tcs = window.__dshapTextCache
+                      if (_tcs && typeof _tcs.find === 'function') {
+                        var _fs2 = _tcs.find(itT.text || text)
+                        if (_fs2 !== null && _fs2 !== undefined && _fs2.seq > 0) {
+                          seqT = _fs2.seq
+                          try { dshapJT('skipCacheSeq=' + seqT) } catch (_js2) { /* ignore */ }
+                        }
+                      }
+                    } catch (_cs2) { /* 原样走老路 */ }
+                  }
                   if (seqT > 0) break
                 }
               }
-          try { dshapJT('skipSeq=' + seqT) } catch (_) { /* ignore */ }
+          try { dshapJT('skipSeq=' + seqT + '|hitN=' + _hitN + '|lst=' + lstT.length + '|k=' + _hitK) } catch (_) { /* ignore */ }
+              // 【探针刀·2026-12-24（用户批准「落①的探针刀」）】B 要把锚点 key `13:input-message<uuid>` 换成真轮次号，
+              //   必须先知道宿主 /api/session/page 返回的记录里哪个字段装这个 uuid。宿主包是打包件、盘上检索零匹配，
+              //   无头直连又没登录态 ⇒ 只能在浏览器里顺手打一条读数回来。**本段只读打卡，不改任何跳转行为。**
+              if (!(seqT > 0) && _hitK.indexOf('message') !== -1) {
+                try {
+                  var _pk = ''; var _kmw = window.__dshapKeyMem || {}; try { for (var _pkk in _kmw) { if (_kmw[_pkk] && String(_kmw[_pkk]).slice(0, 24) === String(text || '').slice(0, 24)) { _pk = _pkk; break } } } catch (_pkE) { }
+                  var _puuid = (_pk || _hitK).replace(/^[^:]*:/, '').slice(0, 28)
+                  fetch('/api/session/page', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'dshap-probe-' + Date.now(), method: 'session/page', payload: { args: { request: { address: { kind: 'session', sessionId: sidT }, maxMessages: 3 } } } }) }).then(function (rp) { return rp.ok ? rp.json() : null }).then(function (jp) {
+                    var bp = (jp && jp.result !== undefined && jp.result !== null) ? jp.result : jp
+                    var ap = (bp && bp.records) || (bp && bp.messages) || (bp && bp.rows) || (bp && bp.items) || (Array.isArray(bp) ? bp : [])
+                    var e0 = ap.length ? ((ap[0] && ap[0].event && typeof ap[0].event === 'object') ? ap[0].event : ap[0]) : null
+                    var ks = e0 ? Object.keys(e0).slice(0, 22).join(',') : '(empty)'
+                    var hay = ''
+                    try { hay = JSON.stringify(ap).slice(0, 400000) } catch (_hE) { }
+                    dshapJT('pgProbe|n=' + ap.length + '|uuid=' + _puuid + '|inBody=' + (hay.indexOf(_puuid) !== -1) + '|keys=' + ks)
+                  }).catch(function (ep) { try { dshapJT('pgProbeErr|' + String(ep && ep.message || ep).slice(0, 40)) } catch (_) { /* ignore */ } })
+                } catch (_ppE) { /* 探针失败不影响跳转 */ }
+              }
               if (seqT > 0) {
                 fetch('/api/session/page', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'dshap-skip-' + Date.now(), method: 'session/page', payload: { args: { request: { address: { kind: 'session', sessionId: sidT }, maxMessages: 6, throughSeq: seqT } } } }) }).then(function (rT) { return rT.ok ? rT.json() : null }).then(function (jT) {
                   var bT = (jT && jT.result !== undefined && jT.result !== null) ? jT.result : jT
@@ -4935,7 +5066,8 @@ window.__ModuleLoader__.load({
             //   正是宿主 `${turn}:${step}` 的 kind+id 组合，页面上有这一行就能直接命中。
             var _tSk0 = Date.now()
             var _sk97 = ''
-            try { _sk97 = seqKeyForText(q) } catch (_sq97) { _sk97 = '' }
+            if (_skHintJF !== '') { _sk97 = _skHintJF }
+            else { try { _sk97 = seqKeyForText(q) } catch (_sq97) { _sk97 = '' } }
             var _tSk1 = Date.now()
             if (_sk97 !== '') {
               var _row97 = null
@@ -5253,7 +5385,10 @@ if (_nearFAST.length === 0) {
 rows = _nearFAST
 n = rows.length
 i = 0
-try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_pb3) { }
+// 【刀·2026-12-24 百分比回归】用户原话「进度条也没有了……之前是有百分比的」。
+//   读数：progBar(msg) 收尾是 progShow(msg, undefined)(@L4321)，pct=undefined ⇒ 百分比位空白。
+//   窄口扫描本身有真读数 i/n，就喂它——不编 ETA（第一百三十七刀的诚实边界仍然有效）。
+try { progShow('只在视野附近 ' + n + ' 行里找这条…', 0) } catch (_pb3) { }
             // 【第八十三刀·2026-12-06 先量再改】fast-miss 必须自证"为什么没拿到 seqKey"，
             //   不许再靠猜。盘上已知：当前会话清单 23 条、23 条全带 seqKey（100% 覆盖），
             //   所以取不到只可能是「键读错 / 文本对不上 / 条目不在本键里」三者之一。
@@ -5285,7 +5420,26 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
               if (hit) { try { done(el) } catch (_dn) { } return }
               if ((i & 15) === 0 && (Date.now() - t) > 6) break
             }
-            if (i >= n) { try { done(null) } catch (_dn2) { } return }
+            if (i >= n) {
+              // 【刀·2026-12-24 挪到真正的收工口】探针读数：点击链＝ in → skipSeq=5 → done，
+              //   而前三刀插的锚点反查段(@L5444+)在这条路径上**走不到**（warm 打卡零出现＝实证）。
+              //   真正跑的是这条文本扫描循环：只在已挂载的 n 行里找，扫空就 done(null) 收工 ⇒ 你点的「没反应」。
+              //   现在这里催一次宿主搬页：seqT 是本函数上面 @L4717 已算好的**真 seq**（读数=5，不是块号13），
+              //   同目标 6s 内不重撞；本次照旧收工，宿主把那一轮搬进来后下一拍/再点一次即可命中（fail-open）。
+              try {
+                if (seqT > 0 && typeof window.__dshapLoadThrough === 'function' &&
+                  !(window.__dshapClickWarm && window.__dshapClickWarm.tgt === seqT && Date.now() - window.__dshapClickWarm.at < 6000)) {
+                  window.__dshapClickWarm = { tgt: seqT, at: Date.now() }
+                  try { dshapJT('warm2=' + seqT) } catch (_jw2) { /* ignore */ }
+                  try { window.__dshapLastWarm = { tgt: seqT, at: Date.now(), sk: String(q).slice(0, 40) } } catch (_lw2) { /* ignore */ }
+                  var _pp2 = window.__dshapLoadThrough(seqT)
+                  if (_pp2 !== null && _pp2 !== undefined && typeof _pp2.catch === 'function') _pp2.catch(function () { /* ignore */ })
+                }
+              } catch (_pl2) { /* 催搬页失败不影响收工 */ }
+              try { done(null) } catch (_dn2) { } return
+            }
+            // 【刀·同上】每让出一次主线程刷一格真实扫描进度（封顶 95%，到位那一下交给 progEnd 写 100%）。
+            try { progShow('只在视野附近 ' + n + ' 行里找这条…', Math.min(95, Math.round(i / n * 95))) } catch (_pc1) { }
             try { setTimeout(step, 0) } catch (_nq) { window.__dshapJumping = false }
           }
           try { setTimeout(step, 0) } catch (_nk) { window.__dshapJumping = false; return false }
@@ -5293,7 +5447,8 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
         }
         function jumpTo(text, color) {
           // 第六十九刀：默认走新链（分片搜索，不翻页、不卡输入）。回滚＝删掉下面这一行。
-          try { if (localStorage.getItem('dshap.jumpfast') !== '0') return jumpFast(text, color) } catch (_jf) { }
+          var _skHintJT = String(arguments.length > 2 ? (arguments[2] || '') : '')
+          try { if (localStorage.getItem('dshap.jumpfast') !== '0') return jumpFast(text, color, _skHintJT) } catch (_jf) { }
           // 2026-11-29 第4项：用户要「压到100ms以内」→ 先让延时变成可读的数（控制台念出来）。
           var _jt0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()
           window.__dshAnnJumpMs = { t0: _jt0, find: 0, scroll: 0, paint: 0 }
@@ -5388,7 +5543,27 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
                     var _candKey = '', _candLen = 0, _candInp = -1
                     for (var _si = 0; _si < _alls.length; _si++) {
                       var _ak = String(_alls[_si].getAttribute('data-chat-anchor-key') || _alls[_si].getAttribute('data-focus-anchor-key') || '')
-                      if (_ak.indexOf(_sqm[1] + ':') !== 0) continue
+                      // 【刀·2026-12-24 复合键也进自愈】实时读数（本机调试探针，本会话 3 条 missN=3）实证：
+                      //   宿主这个属性有两套写法（实证注释 @L2346）——纯串 "14:assistant-step7:4"，
+                      //   和复合串 '["14:…",…]' / 'group:["process","13:input-…",null]'。
+                      //   上一行按「必须以序号开头」过滤 ⇒ 复合串开头是 [ 或 group: ＝**永远被 continue 掉**，
+                      //   自愈空手、当场落回慢链＝你看到的「待激活点了没反应」。这里把复合串拆成候选键一起过前缀；
+                      //   拆不动照旧用原串（fail-open）。关：localStorage.dshap.akeyNorm='off'
+                      var _aks = [_ak], _amk = _ak
+                      if ((_ak.charCodeAt(0) === 91 || _ak.indexOf('group:') === 0) && String(localStorage.getItem('dshap.akeyNorm') || '') !== 'off') {
+                        try {
+                          var _ao = JSON.parse(_ak.indexOf('group:') === 0 ? _ak.slice(6) : _ak)
+                          if (_ao && typeof _ao.length === 'number' && _ao.length > 0) {
+                            _aks = []
+                            for (var _aq = 0; _aq < _ao.length; _aq++) { if (typeof _ao[_aq] === 'string') _aks.push(_ao[_aq]) }
+                          }
+                        } catch (_ae) { /* 拆不动就用原串 */ }
+                      }
+                      var _apfx = false
+                      for (var _ap = 0; _ap < _aks.length; _ap++) {
+                        if (_aks[_ap].indexOf(_sqm[1] + ':') === 0) { _apfx = true; _amk = _aks[_ap]; break }
+                      }
+                      if (_apfx === false) continue
                       var _atc = String(_alls[_si].textContent || '')
                       var _ahit = _atc.indexOf(raw) !== -1 || _atc.replace(/\s+/g, ' ').indexOf(needle) !== -1 ||
                         (compact.length >= 4 && _atc.replace(/\s+/g, '').indexOf(compact) !== -1)
@@ -5396,7 +5571,7 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
                       var _ainp = _ak.indexOf(':input-message') !== -1 ? 0 : 1
                       var _al = _atc.replace(/\s+/g, '').length
                       if (_candKey === '' || _ainp < _candInp || (_ainp === _candInp && _al < _candLen)) {
-                        _candKey = _ak; _candLen = _al; _candInp = _ainp; hit0 = _alls[_si]
+                        _candKey = _amk; _candLen = _al; _candInp = _ainp; hit0 = _alls[_si]
                       }
                     }
                     if (_candKey !== '') {
@@ -5416,6 +5591,51 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
               }
             }
           } catch (_) { /* 反查失败不影响原来的文本兜底 */ }
+          // 【刀·2026-12-24 点了才催搬页】探针实证（本会话 missN=3：视野停在第84轮、标注在第7/20轮）：
+          //   目标行**压根没挂载**，而悬停预取(@L9405)只在鼠标划过那一瞬间发一次——点得快就没等到，
+          //   窄口扫空 ⇒ 当场 return false＝你看到的「点了没反应」。现在补这一环：拿锚身份证的轮次号
+          //   调宿主窄口 __dshapLoadThrough 催一次（同目标 6s 内不重撞），本次照旧返回失败；
+          //   宿主把那一页搬进来后，下一拍(120ms 重调)自愈即可精确命中。
+          //   非阻塞＝只发起绝不等；桥不在／解析不出／宿主报错一律原样走老路（fail-open）。
+          try {
+            if (directRow === null && annSk !== '' && typeof window.__dshapLoadThrough === 'function') {
+              // 【刀·2026-12-24 修上一刀的错口径】探针读数 jt=skipSeq=5：插件用 annResolveAnchor(@L4724)
+              //   把第1条标注的真 seq 解析成 **5**；而我上一刀传的是 seqKey 冒号前的数＝**块号13**
+              //   （@L4721 注释早已写明「冒号前是块号不是seq」）⇒ 催错了页，宿主搬来的不是那一轮。
+              //   现改用同一把钥匙 annResolveAnchor().seq，查不到才退回旧写法（fail-open）。
+              var _pt = 0
+              // 【刀·2026-12-24 第一优先改成问正文缓存（用户原话「这个的位置找不到」+「好，按这个改」）】
+              //   读数实证(21:23)：anchorMiss|n=115|seqRange=-1--1 ⇒ DOM 轮次表 115 行里**一个有效 seq 都没有**，
+              //   annResolveAnchor 天生查不到 ⇒ skipSeq=0＝跳到开头。而正文缓存 __dshapTextCache.find()
+              //   返回的就是 {seq, at}＝真轮次号（徽标能消就是它命中证的）。所以先问它，问到直接用；
+              //   问不到才退回轮次表、再退回旧的「冒号前块号」写法＝三层 fail-open，行为只会多不会少。
+              try {
+                var _tcj = window.__dshapTextCache
+                if (_tcj && typeof _tcj.find === 'function') {
+                  var _fj = _tcj.find(raw)
+                  if (_fj !== null && _fj !== undefined && _fj.seq > 0) {
+                    _pt = _fj.seq
+                    try { dshapJT('cacheSeq=' + _pt + '|at=' + _fj.at) } catch (_jc) { /* ignore */ }
+                  }
+                }
+              } catch (_cjE) { /* 缓存不在/报错＝原样走老路 */ }
+              if (!(_pt > 0)) { try { var _rq = annResolveAnchor(annSk); if (_rq !== null && _rq.seq > 0) _pt = _rq.seq } catch (_rqE) { _pt = 0 } }
+              if (!(_pt > 0)) { var _pm = /^(\d+):/.exec(annSk); if (_pm !== null) _pt = parseInt(_pm[1], 10) }
+              if (_pt > 0) {
+                if (_pt > 0 && !(window.__dshapClickWarm && window.__dshapClickWarm.tgt === _pt && Date.now() - window.__dshapClickWarm.at < 6000)) {
+                  window.__dshapClickWarm = { tgt: _pt, at: Date.now() }
+                  // 【刀·2026-12-24 打卡】上一刀这段没有任何 jt 打卡 ⇒ 探针里看不见它跑没跑、目标第几轮，
+                  //   只能从传参错误反推（被否一次）。现打两拍：催=发起了，sk=用的真seq；再落一份
+                  //   window.__dshapLastWarm 供探针回读。
+                  try { dshapJT('warm=' + _pt) } catch (_jw) { /* ignore */ }
+                  try { window.__dshapLastWarm = { tgt: _pt, at: Date.now(), sk: annSk } } catch (_lw) { /* ignore */ }
+                  console.log('[跳转催搬页] 目标第 ' + _pt + ' 轮未挂载 → 调宿主 loadThrough（6s内不重撞）')
+                  var _pp = window.__dshapLoadThrough(_pt)
+                  if (_pp !== null && _pp !== undefined && typeof _pp.catch === 'function') _pp.catch(function () { /* ignore */ })
+                }
+              }
+            }
+          } catch (_plE) { /* 催搬页失败不影响原来的文本兜底 */ }
           // 2026-11-28 场景矩阵实测（_annot_matrix_probe.txt）：身份证直达命中后我自己
           //   scrollIntoView + return true，可那时 pinRow 还没赋值（它在下面文本命中分支里才定义），
           //   等于只滚了一下没钉住 —— 宿主粘性置底下一帧就把视图拽回底部，
@@ -5953,27 +6173,53 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
             return bestS
           }
           var want = String(sk || '')
+          // 【刀·2026-12-24 键归一化命中（用户原话「主要是解决快速去到要去的标注位置的问题…在算法 数据处理上做优化设计」）】
+          //   标注存的 seqKey 形如 `14:assistant-step460:6`＝块号:锚键:尾巴；而轮次表里存的 key 常常只是其中一段
+          //   （`assistant-step460:6` 或 `14:assistant-step460`）。原先只做整串全等 ⇒ 必然落空，才掉进下面的数字就近猜。
+          //   现在两边都剥掉「块号前缀 ^\d+:」和「尾巴 :数字」再比，命中即用那一轮的真 seq（数据侧对齐，不靠猜）。
+          var normKey = function (s) {
+            var t = String(s || '')
+            if (t === '') return ''
+            t = t.replace(/^\d+:/, '')
+            t = t.replace(/:\d+$/, '')
+            return t
+          }
           if (want !== '') {
+            var wantN = normKey(want)
             for (var r = 0; r < rows.length; r++) {
-              if (rows[r].key !== '' && rows[r].key === want) return { turn: rows[r].turn, seq: fixSeq(rows[r].turn, rows[r].seq) }
+              if (rows[r].key === '') continue
+              if (rows[r].key === want || (wantN !== '' && normKey(rows[r].key) === wantN)) {
+                return { turn: rows[r].turn, seq: fixSeq(rows[r].turn, rows[r].seq) }
+              }
             }
           }
           // 键里通常带 seq：取键里数字与各轮 seq 最近的那一轮（容差 12，避免误跳太远）
+          // 【刀·2026-12-24 治「点旧标注跳错地方」】实测打卡 skipSeq=5|hitN=1|k=14:assistant-step460:6：
+          //   键里的数字是 **步号**（step460）不是宿主 seq，原先"容差 12 就近匹配"会让 6/14 撞上窗口里 seq=5 那轮
+          //   ⇒ 每次都"成功跳到第 5 轮"，看着就是卡住不动。**改成只认精确相等**，对不上就返回 null 走老链，
+          //   宁可不跳也不跳错。同时把轮次表实际范围打进打卡，供下一步建 step→seq 真映射。
           var nums = want.match(/\d+/g)
           if (nums !== null) {
             var bestI = -1
-            var bestD = 1e9
-            for (var n2 = 0; n2 < nums.length; n2++) {
+            for (var n2 = 0; n2 < nums.length && bestI < 0; n2++) {
               var v = parseInt(nums[n2], 10)
               if (!(v > 0)) continue
               for (var q2 = 0; q2 < rows.length; q2++) {
-                if (!(rows[q2].seq > 0)) continue
-                var d = rows[q2].seq > v ? rows[q2].seq - v : v - rows[q2].seq
-                if (d < bestD) { bestD = d; bestI = q2 }
+                if (rows[q2].seq === v) { bestI = q2; break }
               }
             }
-            if (bestI >= 0 && bestD <= 12) return { turn: rows[bestI].turn, seq: fixSeq(rows[bestI].turn, rows[bestI].seq) }
+            if (bestI >= 0) return { turn: rows[bestI].turn, seq: fixSeq(rows[bestI].turn, rows[bestI].seq) }
           }
+          try {
+            var _lo = -1, _hi = -1
+            for (var z2 = 0; z2 < rows.length; z2++) {
+              var sv = rows[z2].seq
+              if (!(sv > 0)) continue
+              if (_lo < 0 || sv < _lo) _lo = sv
+              if (sv > _hi) _hi = sv
+            }
+            dshapJT('anchorMiss|n=' + rows.length + '|seqRange=' + _lo + '-' + _hi + '|k=' + want.slice(0, 46))
+          } catch (_amx) { /* ignore */ }
           return null
         }
         function findHostNavigator() {
@@ -6029,6 +6275,26 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
           if (!(_turn90 >= 0) && typeof turnForText === 'function') {
             try { _turn90 = turnForText(String(text || '')) } catch (_tf90) { _turn90 = -1 }
           }
+          // 【#4 分诊·第一半 · 2026-12-25】用户原话「所有功能不能失效」＋「每次做完没有达到效果」
+          //   ⇒ 这一刀把 #2 那本地址簿真正接上：①正则/正文都推不出轮号时先问索引（省掉后面整段搜索）
+          //     ②跨会话的条目当场说归属，不再在当前会话里死翻（P3/P7）。可关：localStorage dshap.triage='off'
+          try {
+            var _IX = window.__dshapAnnIdx
+            if (_IX && !_IX.off() && String(localStorage.getItem('dshap.triage') || '') !== 'off') {
+              var _sid4 = _IX.sidNow()
+              var _rec4 = _IX.get(_sid4, _sk90, text)
+              if (_rec4 && _rec4.t >= 0 && !(_turn90 >= 0)) {
+                _turn90 = _rec4.t
+                try { dshapJT('triage|idxHit|turn=' + _turn90) } catch (_tj4) { /* ignore */ }
+              }
+              var _own4 = String(window.__dshapAnnJumpSid || '')
+              if (_own4 !== '' && _sid4 !== '' && _own4 !== _sid4) {
+                try { localStorage.setItem('dshap.navStat', JSON.stringify({ how: 'cross-session-refused', sid: _own4, cur: _sid4, sk: _sk90.slice(0, 40), ts: Date.now() })) } catch (_cs4) { }
+                try { progEnd('这条批注属于另一个对话（不是当前这个），没在当前对话里翻找') } catch (_pe4) { }
+                return false
+              }
+            }
+          } catch (_tr4) { /* 分诊异常＝照旧走下面的老链，功能不减 */ }
           var seq = 0
           try {
             var _arr90 = annLadder()
@@ -6050,11 +6316,76 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
             }
           } catch (_rj0) { /* 摸不到轮次表：不发加载 */ }
           if (!(seq > 0)) {
+            // 【B刀·认本子·2026-12-24】真病根一条读数钉死：条目 turn=485 属于**另一个会话**
+            //   （盘上 session-2a18c327 turns=525 含 485→seq 35143；当前 session-510b6265 只有 138 轮），
+            //   而 itemFields=id,text,note,seqKey,rowHead,turn,snap,textOffset **没有 sid**
+            //   ⇒ 一直拿别的会话的轮号在本会话里找，永远「换不到 seq」。
+            //   官方契约（cordis 原文）：sessions.search(query,signal)→RemoteResult<{items:[{sessionId,snippet}]}>
+            //                            uiWorkspace.openSession(target: SessionId)
+            //   本段只做一件事：用原文片段查出它属于哪个会话；确属别处就切过去，同会话一律不动老路。
+            try {
+              var _q91 = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 48)
+              var _ss91 = (window.__dshapSessions && typeof window.__dshapSessions.search === 'function') ? window.__dshapSessions : null
+              if (_q91.length >= 8 && _ss91) {
+                var _sid91 = (typeof readCurrentSessionId === 'function') ? String(readCurrentSessionId() || '') : ''
+                _ss91.search(_q91, new AbortController().signal).then(function (rr) {
+                  var its = (rr && rr.value && rr.value.items) || (rr && rr.items) || []
+                  var mine = '', same = 0, i91
+                  for (i91 = 0; i91 < its.length; i91++) {
+                    var s91 = String((its[i91] && its[i91].sessionId) || '')
+                    if (!s91) continue
+                    if (s91 === _sid91) { same++; continue }
+                    if (!mine) mine = s91
+                  }
+                  try { localStorage.setItem('dshap.navStat', JSON.stringify({ how: 'searchSid', q: _q91.slice(0, 18), n: its.length, same: same, other: mine.slice(0, 12), ts: Date.now() })) } catch (_n91x) { }
+                  if (mine && !same) {
+                    var ws91 = window.__dshapUiWs
+                    if (ws91 && typeof ws91.openSession === 'function') { try { ws91.openSession(mine) } catch (_o91) { }; progEnd('这条不在当前会话里，已切到它自己的会话（' + mine.slice(0, 8) + '…）。到了以后再点一次，就能落进行。') }
+                    else progEnd('这条属于另一个会话（' + mine.slice(0, 8) + '…），但界面切换服务没拿到，没法自动过去。')
+                  }
+                }).catch(function () { /* 搜索失败：退回下面原有提示 */ })
+              }
+            } catch (_b91) { /* 认本子失败：不改原有行为 */ }
+            // 【探针刀②·2026-12-24（用户批准）】上一条探针挂在另一条链上没被走到（实测无 pgProbe）。
+            //   这里才是真正放弃跳转的口子：块号 turn 拿到了、但换不到 seq。本段只读打卡：
+            //   取最新一页记录，打出「字段名清单 + 第一条各字段实际值前若干字符」，
+            //   看清宿主到底给不给得出能与锚点 key / 块号对上的东西。不改任何行为。
+            try {
+              var _sid2 = (typeof readCurrentSessionId === 'function') ? String(readCurrentSessionId() || '') : ''
+              if (_sid2 !== '') {
+                fetch('/api/session/page', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'dshap-probe2-' + Date.now(), method: 'session/page', payload: { args: { request: { address: { kind: 'session', sessionId: _sid2 }, maxMessages: 2 } } } }) }).then(function (rp) { return rp.ok ? rp.json() : null }).then(function (jp) {
+                  var bp = (jp && jp.result !== undefined && jp.result !== null) ? jp.result : jp
+                  var ap = (bp && bp.records) || (bp && bp.messages) || (bp && bp.rows) || (bp && bp.items) || (Array.isArray(bp) ? bp : [])
+                  // 【探针刀③·2026-12-24】实测 n=0 keys=(empty) ⇒ 请求回来了但按 records/messages/rows/items 都没取到，
+                  //   先把**外层真实形状**打出来（顶层键、result 下键、有无 error/message），一次定性不再猜。
+                  try {
+                    var _ok = jp ? Object.keys(jp).slice(0, 10).join(',') : '(null)'
+                    var _rk = (jp && jp.result && typeof jp.result === 'object') ? Object.keys(jp.result).slice(0, 12).join(',') : '-'
+                    var _bk = (bp && typeof bp === 'object' && !Array.isArray(bp)) ? Object.keys(bp).slice(0, 14).join(',') : (Array.isArray(bp) ? 'array:' + bp.length : typeof bp)
+                    var _er = String((jp && (jp.error || jp.message || jp.detail || (jp.result && jp.result.error))) || '').slice(0, 70)
+                    dshapJT('pgShape|top=' + _ok + '|result=' + _rk + '|body=' + _bk + '|err=' + _er)
+                  } catch (_shE) { /* ignore */ }
+                  var e0 = ap.length ? ((ap[0] && ap[0].event && typeof ap[0].event === 'object') ? ap[0].event : ap[0]) : null
+                  var ks = e0 ? Object.keys(e0).slice(0, 18).join(',') : '(empty)'
+                  var vs = ''
+                  try { if (e0) { for (var vk in e0) { if (vs.length > 150) break; vs += '|' + vk + '=' + String(JSON.stringify(e0[vk]) || '').slice(0, 22) } } } catch (_vE) { }
+                  dshapJT('pgProbe2|n=' + ap.length + '|turn=' + _turn90 + '|keys=' + ks + vs.slice(0, 300))
+                }).catch(function (ep) { try { dshapJT('pgProbe2Err|' + String(ep && ep.message || ep).slice(0, 40)) } catch (_) { /* ignore */ } })
+              }
+            } catch (_p2E) { /* 探针失败不影响原提示 */ }
             try { localStorage.setItem('dshap.navStat', JSON.stringify({ how: 'no-seq', turn: _turn90, sk: _sk90, ts: Date.now() })) } catch (_n90) { }
             try { progEnd('这条的轮号拿到了（第 ' + _turn90 + ' 轮），但宿主没给出它的位置序号，所以没有去硬翻整段历史') } catch (_pe90) { }
             return false
           }
           try { localStorage.setItem('dshap.navStat', JSON.stringify({ how: 'loadThrough', turn: _turn90, seq: seq, sk: _sk90, ts: Date.now() })) } catch (_n91) { }
+          // 【#4 分诊·写入侧】轮号和 seq 在这里第一次同时到手 ⇒ 顺手记进地址簿，
+          //   下次同一批注再点就不用再从 stepN 硬推、也不用查轮次表（P4：只在点击时写，不每拍扫）。
+          try {
+            var _IX2 = window.__dshapAnnIdx
+            if (_IX2 && !_IX2.off() && _turn90 >= 0 && seq > 0) {
+              _IX2.put(_IX2.sidNow(), _sk90, { t: _turn90, q: seq, f: String(text || '').replace(/\s+/g, '').slice(0, 40) })
+            }
+          } catch (_pw4) { /* 记不上不影响这次跳转 */ }
           // 【第一百三十一刀·2026-12-07】用户原话「显示直接上来就95%，然后这边又一直在跑，是不是反了？」
           //   真因（我取错了数）：百分比的分母用的是『progEta 第一次采样时的差距』。宿主搬得快时,
           //   第一次采样已经只剩 1 页 → 比例一上来就 ≈100%,而后面还在继续搬 —— 看着就是反的。
@@ -6143,6 +6474,28 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
             var row = null
             try { row = document.querySelector('[data-chat-anchor-key="' + sk + '"]') } catch (_) { row = null }
             if (row === null) { try { row = document.querySelector('[data-focus-anchor-key="' + sk + '"]') } catch (_2) { row = null } }
+            // 【第一百五十刀·2026-12-25 复合键补进到达判据】用户原话「主要是解决快速去到要去的标注位置的问题」。
+            //   清洗探针实测：宿主行的 data-chat-anchor-key 有两种写法——纯串 `14:assistant-step20:6`，
+            //   和复合形式 `["14:assistant-step20:6",…]` / `group:["process",…,null]`（页面真实键样本已回传）。
+            //   :2351 那段拆解兜底只装在**装饰路径**上，到达判据这里没装 ⇒ loadThrough 已把行搬出来,
+            //   精确查询却永远 null ⇒ 白扫全文 + 判"没挂出" = 你看到的卡住/到不了。
+            //   本段只在精确查询落空时兜一次；找不到照旧走老路（fail-open）。关：localStorage.dshap.ltGroup='off'
+            if (row === null) {
+              try {
+                if (String(localStorage.getItem('dshap.ltGroup') || '') !== 'off') {
+                  var _skL = String(sk || ''), _nl = document.querySelectorAll('[data-chat-anchor-key],[data-focus-anchor-key]')
+                  for (var _qL = 0; _qL < _nl.length; _qL++) {
+                    var _vL = ''
+                    try { _vL = String(_nl[_qL].getAttribute('data-chat-anchor-key') || _nl[_qL].getAttribute('data-focus-anchor-key') || '') } catch (_eL) { continue }
+                    if (_vL.charCodeAt(0) !== 91 && _vL.indexOf('group:') !== 0) continue   // 91＝左方括号
+                    var _arL = null
+                    try { _arL = JSON.parse(_vL.indexOf('group:') === 0 ? _vL.slice(6) : _vL) } catch (_pL) { _arL = null }
+                    if (!_arL || typeof _arL.indexOf !== 'function') continue
+                    if (_arL.indexOf(_skL) >= 0) { row = _nl[_qL]; break }
+                  }
+                }
+              } catch (_gE) { /* 兜底自身出错不影响老逻辑 */ }
+            }
             /* 第九十三刀（2026-12-06）：到达判据。
                病灶：sk 是"批注键"（形如 `14:assistant-step238:6`），宿主行上写的是 flowKey
                （`data-chat-anchor-key` = routedNode.key），两套键根本不同名 ⇒ ltRowOf 永远 null
@@ -6308,8 +6661,21 @@ try { progBar('⏳ 只在视野附近 ' + n + ' 行里找这条…') } catch (_p
             // 否则 L4「加载完没挂出」会变成无限重试（实测 8 秒里打了 20 轮 loadThrough）。
             if (hostNavJump._ltDeadSk === sk && Date.now() - (hostNavJump._ltDeadAt || 0) < 6000) return false
             // 目标行已经在页面上（同一会话内跳、或上次已加载到）→ 一次加载都不烧，直接交给直达路径。
-            if (ltRowOf(sk) !== null) {
+            var _rowOn = null
+            try { _rowOn = ltRowOf(sk) } catch (_on0) { _rowOn = null }
+            if (_rowOn !== null) {
               console.log('[annotation跳转] 目标行已在页面上 → 不调 loadThrough，直接落地')
+              // 【第一百五十一刀·2026-12-25 "点了没反应"真凶】上一版这里只 return false，指望上层 jumpTo 去滚,
+              //   实测读数钉死：navStat 写着 how:loadThrough、jumpStat **整条为空** ⇒ 本函数静默交出后没人接活,
+              //   界面就是你说的"没反应"（第一百五十一刀把复合键补进 ltRowOf 后,这条分支命中得更多,更常没反应）。
+              //   现在就地滚过去 + 记一次成败,不再甩锅。关：localStorage.dshap.onpageLand='off'
+              try {
+                if (String(localStorage.getItem('dshap.onpageLand') || '') !== 'off') {
+                  try { jumpStatSet({ ok: true, how: 'on-page', ms: 0 }) } catch (_on1) { /* ignore */ }
+                  try { ltLand(_rowOn, false) } catch (_on2) { /* ignore */ }
+                  return true
+                }
+              } catch (_on3) { /* ignore */ }
               return false
             }
             hostNavJump._ltStamp = stamp
@@ -8370,8 +8736,16 @@ try {
         var listSig = ''
         function listSignature() {
           var items = collectAnnotations()
+          // 【刀·2026-12-24 性能①治「点一下卡很久」】原写法每 1200ms 把 **全部条目的原文全文**拼成一根
+          //   大字符串再比（实测 cacheCount≈473 ⇒ O(全部正文字符)，是主线程最大头）。
+          //   签名只用来判"有没有变"，摘要足够：条数 + 每条(长度·首12·尾12·备注长度)。
+          //   代价：同一条只改中间且长度不变的极端情况可能漏判——但批注文本变化必然伴随长度或首尾变化。
           var s = String(items.length)
-          for (var i = 0; i < items.length; i++) s += '|' + items[i].text + ':' + items[i].note
+          for (var i = 0; i < items.length; i++) {
+            var t = String(items[i].text || '')
+            var nt = items[i].note ? String(items[i].note) : ''
+            s += '|' + t.length + ':' + t.slice(0, 12) + '~' + (t.length > 24 ? t.slice(-12) : '') + '#' + nt.length
+          }
           return s
         }
         function setListOpen(v) {
@@ -8389,8 +8763,18 @@ try {
                 //   本回调每 1200ms 的全量 applyMarkerState+listSignature 会抢主线程拖慢落地。
                 //   刀1 命中时置 window.__dshAnnListPause=到期时间戳，这里到点前直接让路一轮。
                 if (window.__dshAnnListPause && Date.now() < window.__dshAnnListPause) return
+                // 【刀·2026-12-24 计时探针】实测页面挂载行已从 300 涨到 **3638**（催搬页生效），
+                //   这一拍的全量刷新成本随行数线性涨 ⇒ 先量到每拍毫秒数再决定砍哪一处，不猜。
+                //   只读计时，不改行为；结果写 window.__dshapTick，由探针每 3s 上报。
+                var _tk0 = Date.now()
                 applyMarkerState()
                 var sig = listSignature()
+                try {
+                  var _tkd = Date.now() - _tk0
+                  var _tco = window.__dshapTick || (window.__dshapTick = { n: 0, ms: 0, max: 0, last: 0 })
+                  _tco.n++; _tco.ms += _tkd; _tco.last = _tkd
+                  if (_tkd > _tco.max) _tco.max = _tkd
+                } catch (_tkx) { /* ignore */ }
                 if (sig !== listSig) { listSig = sig; renderList() }
               }, 1200)
             }
@@ -8632,6 +9016,40 @@ try {
               try { var ladF = annLadder(); depF.push('轮次表=' + ((ladF && ladF.length) ? (ladF.length + '条') : '空')) } catch (_d4) { }
               dbg.textContent += ' || 跳转体检 ' + depF.join(' ')
             } catch (_dp0) { }
+            // 【刀·2026-12-24 待激活分岔外露】用户原话「『待激活』有的有用有的没有用」。
+            //   徽标只看原文渲染没渲染；点它有没有反应看这条带不带轮次定位(seqKey)。
+            //   缺 seqKey 的条目走到 @L6323「猜不出目标在第几页」就 return false＝点了没反应。
+            //   这里只数盘上的数，不点、不调宿主，重启即可看见。
+            try {
+              if (Object.prototype.toString.call(mv) === '[object Array]' && mv.length > 0) {
+                var _okSeq = 0, _badTxt = []
+                for (var _si = 0; _si < mv.length; _si++) {
+                  var _it = mv[_si] || {}
+                  var _sq = _it.seqKey !== undefined && _it.seqKey !== null && _it.seqKey !== '' ? _it.seqKey : (_it.seq > 0 ? _it.seq : null)
+                  if (_sq !== null) { _okSeq++ } else if (_badTxt.length < 3) { _badTxt.push(String(_it.text || _it.quote || '(无文本)').slice(0, 8)) }
+                }
+                dbg.textContent += ' || 定位覆盖=' + _okSeq + '/' + mv.length
+                  + (_badTxt.length ? '（缺：' + _badTxt.join('、') + '…点了没反应）' : '（全带定位）')
+              }
+            } catch (_sq0) { }
+            // 【#4配额·2026-12-25】迁移结果以前只写盘不外露（实测 dshap.migStat 全文件只有写、没有读）
+            //   ⇒ 「算不出轮号的那几条」你永远看不到。现在直接念在自查行末尾，重启即可见。
+            try {
+                          var _ms7 = null
+                          try { _ms7 = JSON.parse(localStorage.getItem('dshap.migStat') || 'null') } catch (_m25) { _ms7 = null }
+                          if (_ms7 && typeof _ms7 === 'object') {
+                            var _mTxt = []
+                            if (_ms7.stamped) _mTxt.push('补归属' + _ms7.stamped + '条')
+                            if (_ms7.quarantined) _mTxt.push('串家的已隔离' + _ms7.quarantined + '条')
+                            if (_ms7.sweptKeys) _mTxt.push('回收旧标记键' + _ms7.sweptKeys + '个')
+                            if (_ms7.noTurnN) {
+                              var _mS = [], _ml = _ms7.noTurn || []
+                              for (var _mi = 0; _mi < _ml.length && _mi < 3; _mi++) _mS.push(String((_ml[_mi] && _ml[_mi].t) || '').slice(0, 10))
+                              _mTxt.push('认不出轮号' + _ms7.noTurnN + '条（' + _mS.join('、') + (_ml.length > 3 ? '…' : '') + '，一条没删）')
+                            }
+                            if (_mTxt.length) dbg.textContent += ' || 迁移 ' + _mTxt.join(' · ')
+                          }
+            } catch (_ms0) { }
             // 2026-11-29 目标#6：上次点击耗时（jump＝同步跳转段，roll＝滚动找到的总时长）
             try {
               var cc = window.__dshapClickCost
@@ -8838,6 +9256,49 @@ try {
                       if (tickA !== null) { try { clearInterval(tickA) } catch (_) { } tickA = null }
                         try { if (typeof progStopClock === 'function') progStopClock() } catch (_) { }
                       var nLeft = safeLeft(); doneA = true
+                      // 【读数刀·2026-12-24 逐条 find（用户指令「重启后点全部缓存，看打卡里每条 find 的命中读数」）】
+                      //   纯记录、零行为改动。判的是唯一那个问题：这段原文到底在不在正文缓存里。
+                      //   Y|seq=N|at=M＝在（且 seq 就是跳转该去的那一轮，不用再碰轮次表）；N＝缓存里确实没这句。
+                      try {
+                        var _fe = []
+                        for (var _fq2 = 0; _fq2 < items.length && _fe.length < 12; _fq2++) {
+                          var _fi2 = items[_fq2]
+                          if (!_fi2) continue
+                          var _fh2 = null
+                          try { _fh2 = (TC0 && typeof TC0.find === 'function') ? TC0.find(_fi2.text) : null } catch (_h2e) { _fh2 = null }
+                          _fe.push((_fh2 ? ('Y|seq=' + _fh2.seq + '|at=' + _fh2.at) : 'N') + '~' + String(_fi2.text || '').replace(/\s+/g, '').slice(0, 8))
+                        }
+                        dshapJT('findEach=[' + _fe.join(',') + ']cnt=' + ((TC0 && TC0.count) ? TC0.count() : -1))
+                      } catch (_fex) { /* ignore */ }
+                      // 【刀·2026-12-24 逐条补取（用户原话「全部缓存 还是不能 消除 原文不在视野」）】
+                      //   读数实证：cacheCount=494 但徽标不消 ⇒ find() 已是子串匹配仍落空，因为采集器只收
+                      //   [data-chat-anchor-key] 的助手正文行，而标注常标在**用户自己发的那句**上（seqKey=13:input-message…），
+                      //   那句话从没进过缓存。这里对清单里仍未命中的条目，按它自己的锚点单独要那一轮正文拉进页面再 harvest；
+                      //   正文一旦进缓存，find() 自然命中 ⇒ 徽标自己消失（不加任何假标记）。查不到锚点的条目直接跳过＝fail-open。
+                      try {
+                        var _fmQ = [], _fmI = 0
+                        for (var _fq = 0; _fq < items.length && _fmQ.length < 8; _fq++) {
+                          var _fi = items[_fq]
+                          if (!_fi || !_fi.offscreen) continue
+                          var _fh = false; try { _fh = !!(TC0.find && TC0.find(_fi.text)) } catch (_fe) { _fh = false }
+                          if (_fh) continue
+                          var _fs = null; try { _fs = annResolveAnchor(String(_fi.seqKey || '')) } catch (_ae) { _fs = null }
+                          if (_fs === null || !(typeof _fs.seq === 'number' && _fs.seq > 0)) continue
+                          _fmQ.push({ it: _fi, seq: _fs.seq })
+                        }
+                        var _fmStep = function () {
+                          if (_fmI >= _fmQ.length) { if (_fmQ.length > 0) { try { renderList() } catch (_) { } } return }
+                          var job = _fmQ[_fmI++]
+                          try {
+                            if (typeof window.__dshapLoadThrough === 'function') window.__dshapLoadThrough(job.seq)
+                          } catch (_) { }
+                          setTimeout(function () {
+                            try { if (typeof TC0.harvest === 'function') TC0.harvest() } catch (_) { }
+                            setTimeout(_fmStep, 700)
+                          }, 1300)
+                        }
+                        if (_fmQ.length > 0) { try { dshapJT('fillMissing=' + _fmQ.length) } catch (_) { }; setTimeout(_fmStep, 400) }
+                      } catch (_fmx) { /* ignore */ }
                       actLog('end', { stop: (stF && stF.stop) || '', pages: (stF && stF.pages) || 0, left: nLeft, low: TC0.low ? TC0.low() : null })
                       var bE = btnNow(); if (bE) { bE.textContent = (nLeft === 0) ? '✓ 已缓存' : ((stF && stF.stop === 'top') ? '到顶·剩 ' + nLeft : (stF && stF.stop === 'batch') ? ('这批完·再点·剩 ' + nLeft) : ('第 ' + ((stF && stF.pages) || 0) + '页·剩 ' + nLeft));                        if (nLeft === 0) { bE.style.background = 'rgba(46,160,67,.35)'; bE.style.borderColor = 'rgba(46,160,67,.9)' } else if (bE !== actAllBtn) { actAllBtn.textContent = bE.textContent } }
                       listSig = ''
@@ -9243,8 +9704,53 @@ try {
               if (it.offscreen && !_actKnown) {
                 // 「全部标注」列出来的早期条目：宿主还没渲染这一行，跳不过去，但条数与原文看得见
                 var ot = document.createElement('span')
-              ot.textContent = '待激活'   // 2026-12-07 用户原话「画红框里面这些内容改成 待激活」
-                ot.title = '这条批注在更早的消息里，宿主还没把那一段渲染出来；往上滚到它之后这条就能点着跳'
+                // 【刀·2026-12-24 徽标说实话】用户读数「出面这样的情况怎么处理」＋探针实证（missN=3、
+                //   视野停在第84轮、这三条在第7/20轮）：旧文案「待激活」让人以为坏了。真话是
+                //   「原文在第 N 轮·不在当前视野」。轮次号取 seqKey 冒号前的序号（与自愈 @L5384 同一口径），
+                //   取不到就退回不带号的实话文案（fail-open）。
+                // 【刀·2026-12-24 徽标说真轮次】原先取 seqKey 冒号前的数＝块号，显示出来的「原文在第 N 轮」是假数字。
+                //   改走 annResolveAnchor（与跳转同一个口径）：查得到就给真轮次；查不到就退回实话文案，不编数。
+                var _turnN = ''
+                // 【刀·2026-12-24 徽标也先问正文缓存】实测 jt=anchorMiss|n=115|seqRange=-1--1 ⇒ DOM 轮次表
+                //   一个有效 seq 都没有，annResolveAnchor 恒空 ⇒ 这里永远只能显示「原文不在视野」，
+                //   连第几轮都不给。正文缓存 find() 返回的 seq 是真轮次，先问它；问不到才退回旧口径（fail-open）。
+                try {
+                  var _tcb = window.__dshapTextCache
+                  if (_tcb && typeof _tcb.find === 'function') {
+                    var _fb = _tcb.find(it.text)
+                    if (_fb !== null && _fb !== undefined && _fb.seq > 0) _turnN = String(_fb.seq)
+                  }
+                } catch (_bbE) { /* 原样走老路 */ }
+                if (_turnN === '') {
+                  try {
+                    var _rr = annResolveAnchor(String(it.seqKey || ''))
+                    if (_rr !== null && typeof _rr.seq === 'number' && _rr.seq > 0) _turnN = String(_rr.seq)
+                  } catch (_btE) { _turnN = '' }
+                }
+                // 【#5·2026-12-25】徽标先问地址簿（P6：那条永远消不掉的「原文不在视野」）。
+                //   索引里有轮号 ⇒ 说明位置已经记住、点这一行就能过去，于是换成实话文案＋点它可收掉（只收提示，不删批注）。
+                //   关闸：localStorage dshap.badgeIdx='off'
+                try {
+                  var _IXb = window.__dshapAnnIdx
+                  if (_IXb && !_IXb.off() && String(localStorage.getItem('dshap.badgeIdx') || '') !== 'off') {
+                    var _rb5 = _IXb.get(_IXb.sidNow(), String(it.seqKey || ''), it.text)
+                    if (_rb5 && _rb5.t >= 0) {
+                      _turnN = String(_rb5.t)
+                      ot.textContent = '原文在第 ' + _turnN + ' 轮 · 位置已记住（点行直接过去）'
+                      ot.title = '插件已把这条的轮号存进地址簿：点这一行就能跳过去。\n点这个提示可以把它收掉（只收提示，不删批注）。'
+                      ot.style.borderStyle = 'solid'
+                      ot.style.cursor = 'pointer'
+                      ot.addEventListener('click', function (ev5) {
+                        try { ev5.stopPropagation() } catch (_) { /* ignore */ }
+                        try { if (ot.parentNode !== null) ot.parentNode.removeChild(ot) } catch (_) { /* ignore */ }
+                      })
+                    }
+                  }
+                } catch (_bd5) { /* 问不到就保留原来的实话文案 */ }
+                ot.textContent = _turnN === '' ? '原文不在视野' : ('原文在第 ' + _turnN + ' 轮')
+                ot.title = '这条的原文在第 ' + _turnN + ' 轮，宿主当前只渲染了视野内的行，所以这里点不动它。\n'
+                  + '要看内容：直接点右边的「全文」（读插件缓存，不用宿主搬页）。\n'
+                  + '要跳过去：往上滚到那一轮附近，这个提示会自动消失。'
                 ot.style.cssText = 'flex:0 0 auto;font-size:12px;color:#9a9a9a;border:1px dashed currentColor;border-radius:6px;padding:0 6px;'
                 rowEl.appendChild(ot)
               }
@@ -9334,7 +9840,9 @@ try {
                 //   我这边也拿不到结果（盘上 dshap.jumpStat 一条都没有）。现在真接住 + 落盘。
                 var resRow = 'jumping'
                 var tRow0 = Date.now()
-                try { resRow = String(jumpTo(it.text, resolveItemColor(it.text, badgeNum))) } catch (_jtE) { resRow = 'throw:' + (_jtE && _jtE.message) }
+// 【#4 分诊·归属戳】点这条时把它自己的归属挂出去，供 hostNavJump 判「是不是当前对话」（P7）。
+try { window.__dshapAnnJumpSid = String(it.sid || it.sessionId || window.__dshapSid || '') } catch (_sj4) { }
+try { resRow = String(jumpTo(it.text, resolveItemColor(it.text, badgeNum), String(it.seqKey || ''))) } catch (_jtE) { resRow = 'throw:' + (_jtE && _jtE.message) }
                 try { localStorage.setItem('dshap.rowJumpRes', JSON.stringify({ res: resRow, ms: Date.now() - tRow0, num: badgeNum, txt: String(it.text || '').slice(0, 40), ts: Date.now() })) } catch (_clE) { }
                 if (resRow === 'missing') {
                   var toastRow = document.createElement('div')
@@ -9386,7 +9894,7 @@ try {
           // 2026-12-01 刀B（版本串三处打架）：这一行才是**真被渲染**的页脚；
           //   L8529 的 ANN_FOOT_TEXT 常量从没上屏，改版本号只改这里。
           //   数值以用户 2026-12-03 拍板的统一号 **v1.7.5** 为准（页脚 + 自检「关于」两处同值）。
- lf.innerHTML = 'dsh-xwide-annotation <b>v1.8.92</b> · 2026-12-23 跳转走宿主官方导航 ＋ 认行精确 ＋ 落点锁带读数<br>'
+ lf.innerHTML = 'dsh-xwide-annotation <b>v1.8.127</b> · 2026-12-25 跳转落位改成平滑居中（关：dshap.center=off）<br>'
              + '适配 DeepSeek Harness <b>0.2.x</b>（实测 0.2.21 / Electron）<br>'
             + '原作者 <a href="https://github.com/omdsh-dev/dsh-annotation" target="_blank" rel="noreferrer">omdsh-dev（MIT）</a>'
             + ' · 发布页：<a href="https://github.com/XWIDE/dsh-xwide-annotation" target="_blank" rel="noreferrer">github.com/XWIDE/dsh-xwide-annotation</a><br>'
@@ -9896,7 +10404,7 @@ try {
           if (ui.quotes.length === 0) {
             localStorage.removeItem(key)
           } else {
-            localStorage.setItem(key, stringifyPendingQuotes(ui.quotes))
+              annSetLS(key, stringifyPendingQuotes(ui.quotes))
           }
         } catch (err) {
           console.warn('[annotation] 保存待发送批注失败：', err)
@@ -11325,6 +11833,18 @@ try {
           // 不叫 markerListFor()，直接拼两份内存态：那个函数在清单为空时会回头扫标签并
           // 触发 registerRestoredItems→renderMarkers，从落盘里再叫它等于给自己埋重入口。
           var src = (restoredItems || []).concat(ui.quotes || [])
+          // 【#6·2026-12-25】写盘之前逐条盖上归属 sid：跨会话守卫（#4）与迁移（#7）都读这个字段。
+          //   关闸：localStorage dshap.sidLock='off'
+          try {
+            if (String(localStorage.getItem('dshap.sidLock') || '') !== 'off') {
+              var _sid6 = String(restoredStoreKey()).replace('dshap.items.', '')
+              if (_sid6 !== '') {
+                for (var _i6 = 0; _i6 < src.length; _i6++) {
+                  try { if (src[_i6] && typeof src[_i6] === 'object' && src[_i6].sid !== _sid6) src[_i6].sid = _sid6 } catch (_) { /* ignore */ }
+                }
+              }
+            }
+          } catch (_sl6) { /* 盖不上照常落盘，不因此丢批注 */ }
           // 【第一百九十刀·用户原话「不是哪处收窄了呀，首先那个大纲视图就没有全部显示…我已经勾上全部显示，
           //   全部标注都没有显示全部标注啊」】盘上铁证（_bucket.py）：本对话桶 dshap.items.session-28f54b40…
           //   只有 1 条，且是唯一那条最短的「18.9万」；面板当场显示 7 条、自查行「本会话盘上=1条」。
@@ -11451,7 +11971,7 @@ try {
           } catch (_) { /* 读盘失败不挡正常落盘 */ }
           if (persistRestored._sig === payload) return
           persistRestored._sig = payload
-            localStorage.setItem(restoredStoreKey(), payload)
+            annSetLS(restoredStoreKey(), payload)
           try { dshapStoreInvalidate() } catch (_inv1) { /* ignore */ }
           // 刚写的这份就是内存里的这份：把当前键标成"已回灌"，省掉后续每轮的读盘+parse
           try { loadRestored._loadedKey = restoredStoreKey() } catch (_) { /* ignore */ }
@@ -12896,7 +13416,7 @@ try {
                 _keepD.push(_arrD[dj])
               }
               if (_keepD.length !== _arrD.length) {
-                localStorage.setItem(_rkDisk, JSON.stringify(_keepD))
+                annSetLS(_rkDisk, JSON.stringify(_keepD))
                 persistRestored._sig = JSON.stringify(_keepD)
                 loadRestored._loadedKey = _rkDisk
                 try { console.log('[删除] 桶内剔除 ' + (_arrD.length - _keepD.length) + ' 条，剩 ' + _keepD.length) } catch (_) {}
@@ -12919,7 +13439,7 @@ try {
               _seenDel[dit.text] = 1
               _keepDel.push({ id: String(dit.id || ('R|' + dit.text)), text: String(dit.text), note: String(dit.note || ''), seqKey: String(dit.seqKey || ''), rowHead: String(dit.rowHead || ''), turn: (typeof dit.turn === 'number' && dit.turn >= 0) ? dit.turn : -1, snap: String(dit.snap || ''), textOffset: typeof dit.textOffset === 'number' ? dit.textOffset : -1 })
             }
-            localStorage.setItem(_rkDel, JSON.stringify(_keepDel))
+            annSetLS(_rkDel, JSON.stringify(_keepDel))
             persistRestored._sig = JSON.stringify(_keepDel)
             loadRestored._loadedKey = _rkDel
             try { dshapStoreInvalidate() } catch (_) { /* ignore */ }
@@ -14246,7 +14766,148 @@ try {
 } catch (_) { /* 尺子异常绝不影响批注功能 */ }
 
 exports.name = 'dsh-xwide-annotation'
-    exports.inject = ['sessions', 'conversation', 'locale', 'uiSession']
+    /* ===== 【索引层 #2 · 2026-12-25 用户原话「大刀阔斧地改，但所有功能不能失效」】=====
+   目的：把「这条标注在第几轮」从每次现推/现扫，变成一次算好、按会话分桶存住。
+   为什么不能拿宿主锚点键当地址：盘上实测同一行有三种键写法（纯串×16 / ["…"×22 / group:["…"×27），
+     键一变就瞎 ⇒ 退化成逐行扫正文（jumpTrace 实测 sk=11101ms / rows=6821＝你说的"等好久"）。
+   红线：① 按 sid 分桶，跨会话绝不互查（P7）；② 只在写入/点击时读，不每拍扫（P4）；
+         ③ 整块可关：localStorage.dshap.idx='off' ⇒ 下面全部口返回空，旧链照跑，功能不减。 */
+// 【第二百三十五刀·配额写失败不再静吞】盘上读数：全文件 QuotaExceeded 命中 = 0，
+//   所有 localStorage.setItem 外面都套着 catch(_) ⇒ 空间满 / 单键过大时你的批注其实没存住，
+//   界面一个字都不提示，只能事后发现"我标的东西没了"（错题本 P5 红线：静默失败藏一整天）。
+//   现在真正存批注数据的 5 个写点统一走这里：计数 + 首次与每分钟一次的可见告警 + console 原文。
+//   探针/颜色/位置那类键丢了不伤数据，一律不动。关提示：localStorage dshap.qwarn='off'（计数照记）
+function annSetLS(key, val) {
+  try { localStorage.setItem(key, val); return true } catch (e) {
+    var st = null
+    try { st = window.__dshapQErr } catch (_q0) { }
+    if (!st) { st = { n: 0, key: '', ts: 0, told: 0 }; try { window.__dshapQErr = st } catch (_q1) { } }
+    st.n++; st.key = String(key); st.ts = Date.now()
+    try {
+      if (String(localStorage.getItem('dshap.qwarn') || '') !== 'off' && (st.told === 0 || Date.now() - st.told > 60000)) {
+        st.told = Date.now()
+        // progBar 定义在 apply() 内部，顶层够不着 ⇒ 这里自己插一条极简提示（自带 ✕、12 秒自撤，不常驻）
+        try {
+          var old = document.getElementById('dshap-qwarn')
+          if (old !== null && old.parentNode !== null) old.parentNode.removeChild(old)
+          var bar = document.createElement('div')
+          bar.id = 'dshap-qwarn'
+          bar.setAttribute('style', 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:2147483647;' +
+            'background:#5a1f1f;color:#fff !important;border:1px solid #b3524e;border-radius:8px;padding:8px 12px;' +
+            'font-size:13px;line-height:1.5;max-width:70vw;box-shadow:0 6px 22px rgba(0,0,0,.45);cursor:pointer')
+          bar.textContent = '⚠ 本地存储写不进去，这条改动没存住：' + String((e && e.name) || e) + '　✕'
+          bar.title = '再点一下关闭本提示（累计失败 ' + st.n + ' 次，最近键 ' + st.key + '）'
+          bar.onclick = function () { try { bar.parentNode.removeChild(bar) } catch (_rm0) { } }
+          ;(document.body || document.documentElement).appendChild(bar)
+          setTimeout(function () { try { if (bar.parentNode !== null) bar.parentNode.removeChild(bar) } catch (_rm1) { } }, 12000)
+        } catch (_btq) { }
+      }
+    } catch (_q2) { }
+    try { console.log('[annotation] 本地存储写入失败 key=' + key + ' err=' + String((e && e.name) || e)) } catch (_q3) { }
+    return false
+  }
+}
+var ANNIDX = { m: {}, sid: '', dirty: 0 }
+function annIdxKey(sid) { return 'dshap.idx.' + String(sid || 'unknown') }
+function annIdxLoad(sid) {
+  sid = String(sid || 'unknown')
+  if (ANNIDX.sid === sid && ANNIDX.m) return ANNIDX.m
+  ANNIDX.sid = sid; ANNIDX.m = {}
+  try { var r = localStorage.getItem(annIdxKey(sid)); if (r) ANNIDX.m = JSON.parse(r) || {} } catch (_ix0) { ANNIDX.m = {} }
+  return ANNIDX.m
+}
+function annIdxSave() {
+  if (!ANNIDX.dirty) return
+  try { localStorage.setItem(annIdxKey(ANNIDX.sid), JSON.stringify(ANNIDX.m)); ANNIDX.dirty = 0 } catch (_ix1) { /* 存不下只影响下次省多少，不影响批注本身 */ }
+}
+window.__dshapAnnIdx = {
+  off: function () { try { return String(localStorage.getItem('dshap.idx') || '') === 'off' } catch (_ix2) { return false } },
+  // 写：某会话里某条标注的坐标（轮号只在同一会话内有意义 ⇒ 主键带 sid）
+  put: function (sid, key, rec) {
+    if (this.off() || !key || !rec) return false
+    var m = annIdxLoad(sid); var k = String(key); var old = m[k]
+    if (old && old.t === rec.t && old.q === rec.q && old.f === rec.f) return false
+    m[k] = { t: rec.t, q: rec.q, f: rec.f }; ANNIDX.dirty = 1; annIdxSave(); return true
+  },
+  // 读：先认条目键，再认原文指纹（fp＝原文前 40 字压掉空白），命中返回 {t,q,f}
+  get: function (sid, key, text) {
+    if (this.off()) return null
+    var m = annIdxLoad(sid); var r = m[String(key || '')]
+    if (r) return r
+    if (text) {
+      var fp = String(text).replace(/\s+/g, '').slice(0, 40)
+      if (fp) { for (var k2 in m) { if (m[k2] && m[k2].f === fp) return m[k2] } }
+    }
+    return null
+  },
+  count: function (sid) { if (this.off()) return 0; var m = annIdxLoad(sid), n = 0; for (var k in m) n++; return n },
+  sidNow: function () { try { return String(window.__dshapSid || '') } catch (_ix3) { return '' } }
+}
+
+// 【#7·2026-12-25 一次性迁移】老批注没有归属字段 ⇒ 跨会话守卫判不了、P3 的「说清在哪条对话」出不来。
+//   这里按**桶名**给每条补 sid；发现 sid 与桶名不符的（＝真串进来的）不删，整条挪进 dshap.quarantine.<sid>；
+//   算不出轮号的（A 类）只列清单进 dshap.migStat 给用户过目，一条都不删（P5）。跑过的桶记 dshap.mig.<桶>=1。
+//   关闸：localStorage dshap.migrate='off'
+try {
+  if (String(localStorage.getItem('dshap.migrate') || '') !== 'off' && String(localStorage.getItem('dshap.migAll') || '') !== '1') {
+    var _mk7 = []
+    for (var _qi = 0; _qi < localStorage.length; _qi++) {
+      var _qk = localStorage.key(_qi)
+      if (_qk && _qk.indexOf('dshap.items.') === 0) _mk7.push(_qk)
+    }
+    var _rep7 = { buckets: 0, stamped: 0, quarantined: 0, noTurnN: 0, noTurn: [] }
+    for (var _m7 = 0; _m7 < _mk7.length; _m7++) {
+      var _k7 = _mk7[_m7]
+      var _sid7 = _k7.slice('dshap.items.'.length)
+      var _arr7 = null
+      try { _arr7 = JSON.parse(localStorage.getItem(_k7) || '[]') } catch (_) { continue }
+      if (!Array.isArray(_arr7)) continue
+      var _keep7 = []
+      var _chg7 = false
+      for (var _n7 = 0; _n7 < _arr7.length; _n7++) {
+        var _o7 = _arr7[_n7]
+        if (!_o7 || typeof _o7 !== 'object') { _keep7.push(_o7); continue }
+        if (typeof _o7.sid === 'string' && _o7.sid !== '' && _o7.sid !== _sid7) {
+          var _qq7 = []
+          try { _qq7 = JSON.parse(localStorage.getItem('dshap.quarantine.' + _sid7) || '[]') } catch (_) { _qq7 = [] }
+          if (!Array.isArray(_qq7)) _qq7 = []
+          _qq7.push({ from: _o7, movedAt: Date.now() })
+          try { localStorage.setItem('dshap.quarantine.' + _sid7, JSON.stringify(_qq7)) } catch (_) { /* 存不下就留着别动 */ continue }
+          _rep7.quarantined++; _chg7 = true
+          continue
+        }
+        if (typeof _o7.sid !== 'string' || _o7.sid === '') { _o7.sid = _sid7; _chg7 = true; _rep7.stamped++ }
+        var _skk7 = String(_o7.seqKey || '')
+        if (_skk7 === '' || !/assistant-step\d+/.test(_skk7)) {
+          _rep7.noTurnN++
+          if (_rep7.noTurn.length < 30) _rep7.noTurn.push({ b: _sid7.slice(0, 8), t: String(_o7.text || '').slice(0, 24) })
+        }
+        _keep7.push(_o7)
+      }
+      if (_chg7) { try { localStorage.setItem(_k7, JSON.stringify(_keep7)) } catch (_) { /* 写回失败＝保持原样 */ } }
+      _rep7.buckets++
+    }
+    if (_rep7.buckets > 0) {
+      _rep7.ts = Date.now()
+      // 【#4配额·2026-12-25】标记由「每桶一键 dshap.mig.<桶>」收成「全局一键 dshap.migAll」。
+      //   只在整趟循环跑完之后写 ⇒ 中途抛异常＝不写＝下次重来，与老语义一致（fail-open）。
+      try { localStorage.setItem('dshap.migAll', '1') } catch (_) { /* 配额满＝下次再试，不动数据 */ }
+      // 回收老版留下的逐桶标记键（内容只有 '1'，不含任何批注），腾 localStorage 额度
+      try {
+        var _oldMig = []
+        for (var _zi = localStorage.length - 1; _zi >= 0; _zi--) {
+          var _zk = localStorage.key(_zi)
+          if (_zk && _zk.indexOf('dshap.mig.dshap.items.') === 0) _oldMig.push(_zk)
+        }
+        _rep7.sweptKeys = _oldMig.length
+        for (var _zj = 0; _zj < _oldMig.length; _zj++) { try { localStorage.removeItem(_oldMig[_zj]) } catch (_) { /* ignore */ } }
+      } catch (_) { /* ignore */ }
+      try { localStorage.setItem('dshap.migStat', JSON.stringify(_rep7)) } catch (_) { /* ignore */ }
+      try { console.log('[标注迁移] 桶 ' + _rep7.buckets + ' · 补归属 ' + _rep7.stamped + ' · 隔离串家 ' + _rep7.quarantined + ' · 算不出轮号 ' + _rep7.noTurnN + '（都没删）') } catch (_) { /* ignore */ }
+    }
+  }
+} catch (_mg7) { /* 迁移整体失败＝数据一律不动 */ }
+exports.inject = ['sessions', 'conversation', 'locale', 'uiSession']
     exports.apply = apply
 
     return module.exports
@@ -14580,7 +15241,7 @@ exports.name = 'dsh-xwide-annotation'
         mounted = !!(sk && (document.querySelector('[data-chat-anchor-key="' + sk + '"]') || document.querySelector('[data-focus-anchor-key="' + sk + '"]')))
       } catch (_) { mounted = false }
       var t0 = performance.now(), ret = null
-      try { ret = jumpTo(txt, it.color || '') } catch (e) { ret = 'throw:' + (e && e.message) }
+try { ret = jumpTo(txt, it.color || '', String(it.seqKey || '')) } catch (e) { ret = 'throw:' + (e && e.message) }
       var ms = Math.round((performance.now() - t0) * 10) / 10
       var inView = false
       try {
@@ -15383,6 +16044,15 @@ exports.name = 'dsh-xwide-annotation'
   var DB_NAME = 'dshapIdx'
   var STORE = 'txt'
   var mem = {}          // seq -> 文本
+  // 【A刀·2026-12-24 完整锚点key表（用户批准「按 A→B 连着做」）】
+  //   实证病根：seqOf(@L15734) 只抓 key 里第一个数字段 ⇒ 助手行 `14:assistant-step7:4` 抓 14、
+  //   **你发的每一行** `13:input-message889f…` 也抓 13，几百条用户消息全挤进 mem[13] 同一个假槽互相覆盖，
+  //   所以 516 条缓存里等于没有它们（打卡无 skipCacheSeq 就是这么来的）。
+  //   这里另建一张以**完整 anchor key** 为键的正文表，谁都不覆盖谁；B 阶段再用这张表的 key 去反查真 seq。
+  var keyMem = {}       // 完整 data-chat-anchor-key -> 文本
+  var keyLen = {}       // 完整 key -> 原始长度（只在没见过时付一次 textContent）
+  // 【刀·2026-12-24】挂到 window：点击链在另一处闭包里，B 阶段要按 key 反查得能拿到这张表
+  try { window.__dshapKeyMem = keyMem } catch (_) { /* ignore */ }
   var blocks = {}       // seq -> { body, tools[] }（1.7.14 数据层：正文与工具片段分开存）
   var count = 0
   var db = null
@@ -15582,6 +16252,16 @@ exports.name = 'dsh-xwide-annotation'
       }
       var sq = seqOf(rows[i])
       if (sq === null) continue
+      // 【A刀·2026-12-24】先按完整 key 记一份正文（放在跳过判断之前：用户行的假 sq=13 早被 mem 判成"攒过"，
+      //   放后面这一拍就永远轮不到它）。只读一次长度、只在没见过时拼串，成本受上面的 40ms 预算闸管。
+      try {
+        var _kk = String(rows[i].getAttribute('data-chat-anchor-key') || '')
+        if (_kk !== '' && keyLen[_kk] === undefined) {
+          var _kraw = rows[i].textContent || ''
+          keyLen[_kk] = _kraw.length
+          if (_kraw.length > 1) keyMem[_kk] = String(_kraw).replace(/\s+/g, ' ').trim()
+        }
+      } catch (_kpE) { /* 单行取键失败不影响整拍 */ }
       // 没变脏、且以前攒过的行 ⇒ 直接跳过，一次 textContent 都不读（这就是省掉的线性项）
       if (!DIRTY[sq] && mem[sq] !== undefined) continue
       // 2026-12-03 卡顿第一刀（用户读数「现在还是非常卡顿」）：旧写法每拍对**每一条已挂载行**都要
@@ -15615,6 +16295,16 @@ exports.name = 'dsh-xwide-annotation'
   function find(text) {
     var q = String(text || '').replace(/\s+/g, ' ').trim()
     if (q.length < 4) return null
+    // 【A刀·2026-12-24】先查完整 key 表：用户消息在 mem(seq) 里天生存不下（见 keyMem 注释），
+    //   命中这里就带 key 返回（seq=0＝真轮次待 B 阶段反查），徽标与「全文」据此即可生效。
+    for (var tK = 0; tK < 3; tK++) {
+      var nK = [q, q.slice(0, 60), q.slice(0, 40)][tK]
+      if (nK.length < 4) continue
+      for (var kk in keyMem) {
+        var atK = keyMem[kk].indexOf(nK)
+        if (atK !== -1) return { seq: 0, key: kk, at: atK, text: keyMem[kk], needle: nK }
+      }
+    }
     var tries = [q, q.slice(0, 60), q.slice(0, 40)]
     for (var t = 0; t < tries.length; t++) {
       var needle = tries[t]
@@ -15660,6 +16350,27 @@ exports.name = 'dsh-xwide-annotation'
       st.running = false
       allRun = null
       log('采集结束(' + st.stop + ') · 页数 ' + st.pages + ' · 已缓存 ' + count + ' 条 · 最小 seq ' + (st.low === null ? '-' : st.low))
+      // 【#3·2026-12-25】整趟采集跑到结束时，顺手把本会话每条批注的轮号记进地址簿。
+      //   只在「全部缓存」那一趟各跑一次（P4：不许每拍扫）。新定位＝①轮号一次算准 ②徽标按索引重判，不承诺跳更快。
+      try {
+        var _IXh = window.__dshapAnnIdx
+        if (_IXh && !_IXh.off() && String(localStorage.getItem('dshap.idxHarvest') || '') !== 'off') {
+          var _sid3 = _IXh.sidNow()
+          var _arih = null
+          try { _arih = JSON.parse(localStorage.getItem('dshap.items.' + _sid3) || '[]') } catch (_jh3) { _arih = null }
+          if (Array.isArray(_arih)) {
+            var _pn3 = 0
+            for (var _ih3 = 0; _ih3 < _arih.length; _ih3++) {
+              var _km3 = String((_arih[_ih3] && _arih[_ih3].seqKey) || '')
+              var _tm3 = _km3.match(/assistant-step(\d+)/)
+              if (_km3 === '' || _tm3 === null) continue
+              _IXh.put(_sid3, _km3, { t: parseInt(_tm3[1], 10), q: 0, f: String((_arih[_ih3] && _arih[_ih3].text) || '').replace(/\s+/g, '').slice(0, 40) })
+              _pn3++
+            }
+            log('地址簿已记 ' + _pn3 + '/' + _arih.length + ' 条轮号（下次点击不再反查原文）')
+          }
+        }
+      } catch (_ixhE) { /* 记不上不影响这次采集 */ }
       if (typeof cb === 'function') { try { cb(st) } catch (_) {} }
       var wl = st.cbs || []
       for (var w = 0; w < wl.length; w++) { try { wl[w](st) } catch (_) {} }
@@ -15960,148 +16671,6 @@ exports.name = 'dsh-xwide-annotation'
 })()
 
 // ============================================================================
-// 【测试回传探针 · 2026-12-12】独立 IIFE，**零耦合**：只读 localStorage / DOM / window.__dshapTextCache，
-//   不读也不写本插件任何内部变量，不参与任何渲染判定 ⇒ 拿掉这一段，插件行为与现在完全一致。
-//   为什么要有它：宿主主进程 argv 吞掉了 --remote-debugging-port（实测命令行无此参数、9222 未绑定），
-//   CDP attach 进不去；GUI 的 401 只认 Electron 进程内凭证，外部浏览器也进不去。
-//   于是改成插件主动 POST 实时状态给本机接收端（_ann_frame\beacon.py : 18899）。
-//   关掉：localStorage.setItem('dshap.beacon','off')  或  控制台敲 __dshapBeaconOff()
-//   连不上（没开接收端）时：连续 3 次失败即休眠 60 秒，静默，不打扰、不影响任何功能。
+// 【发布说明 · 2026-12-25】原此处的"测试回传探针"（POST 到本机 :18899）已整体移除。
+//   它是本机调试用的，别人机器没有接收端会持续产生失败请求；移除后插件行为与之前完全一致。
 // ============================================================================
-;(function dshapBeacon () {
-  var BASE = 'http://127.0.0.1:18899'
-  var fails = 0, sleepUntil = 0
-  try { if (localStorage.getItem('dshap.beacon') === 'off') return } catch (_) {}
-  function off (why) {
-    try { localStorage.setItem('dshap.beacon', 'off'); console.log('[回传探针] 已关：' + why) } catch (_) {}
-  }
-  window.__dshapBeaconOff = function () { off('手动') }
-  function shape () {
-    var o = { href: location.href, ts: Date.now() }
-    try {
-      var sid = ''
-      try { sid = String(window.__dshapSid || '') } catch (_) {}
-      o.sidWin = sid
-      var ks = [], i, k
-      for (i = 0; i < localStorage.length; i++) {
-        k = localStorage.key(i)
-        if (k && k.indexOf('dshap') === 0) ks.push([k, (localStorage.getItem(k) || '').length])
-      }
-      o.lsKeys = ks
-      // 【严格按当前会话取桶】实测教训：上一版扫「第一个有内容的 items.session-* 键」，
-      //   结果读到的是另一条会话的 5 条批注（sidFromKey=b5fc9f8a ≠ __dshapSid=510b），串了会话。
-      //   现在只认 sidWin 拼出来的那个键；sidWin 为空时宁可报空，也不去猜别人的桶（宁少不错）。
-      var itemsKey = null, matched = 'none'
-      if (sid) {
-        var want = 'dshap.items.' + sid
-        for (i = 0; i < ks.length; i++) { if (ks[i][0] === want) { itemsKey = want; matched = 'exact'; break } }
-      }
-      o.otherSessionBuckets = ks.filter(function (r) { return r[0].indexOf('dshap.items.session-') === 0 && r[0] !== itemsKey && r[1] > 4 }).length
-      o.itemsKey = itemsKey
-      o.sidFromKey = itemsKey ? itemsKey.slice('dshap.items.'.length) : ''
-      var arr = []
-      try { arr = itemsKey ? JSON.parse(localStorage.getItem(itemsKey) || '[]') : [] } catch (_) { arr = [] }
-      o.itemsN = arr.length
-      o.itemFields = arr.length ? Object.keys(arr[0]) : []
-      o.seqKeys = arr.map(function (x) { return x && x.seqKey }).filter(Boolean).slice(0, 24)
-      o.sampleItem = arr.length ? (function () { var r = {}, kk = Object.keys(arr[0]); for (var q = 0; q < kk.length; q++) { var v = arr[0][kk[q]]; r[kk[q]] = (typeof v === 'string' && v.length > 50) ? v.slice(0, 50) + '…' : v }; return r })() : null
-      // 颜色：本会话桶 vs 老全局键（「颜色没对应上」的两个候选源）
-      var cbk = itemsKey ? ('dshap.itemColors.' + o.sidFromKey) : null
-      var cbRaw = cbk ? localStorage.getItem(cbk) : null
-      o.colorBucketKey = cbk
-      o.colorBucketN = cbRaw ? Object.keys(JSON.parse(cbRaw)).length : -1
-      o.globalColorKeyPresent = (function () { for (var z = 0; z < localStorage.length; z++) { if (localStorage.key(z) === 'dshap.itemColors') return true } return false })()
-      o.colorItemsWithColor = arr.filter(function (x) { return x && (x.color || x.hex || x.fontColor) }).length
-    } catch (e) { o.dataErr = String(e) }
-    // 【点击即时回传·2026-12-12】跳转打卡＋点击尾巴直接进 payload：leveldb 落盘有延迟（教训 U87），
-    //   扫盘取证慢半拍；跟着 3 秒一拍一起 POST，你点完我当场就能看到断在第几步。纯读，零副作用。
-    try {
-      var jtA = JSON.parse(localStorage.getItem('dshap.jtd') || '[]')
-      o.jt = Array.isArray(jtA) ? jtA.slice(-10) : []
-      var clA = JSON.parse(localStorage.getItem('dshap.clickLog') || '[]')
-      o.clickTail = Array.isArray(clA) ? clA.slice(-6) : []
-    } catch (e) { o.jtErr = String(e) }
-    try {
-      var tc = window.__dshapTextCache
-      o.cacheCount = (tc && typeof tc.count === 'function') ? tc.count() : null
-      o.cachePresent = !!tc
-    } catch (e) { o.cacheErr = String(e) }
-    try {
-      // 渲染层：标号在不在、计算色是什么（颜色对不上＝这里见真章）
-      var nums = document.querySelectorAll('.dsh-ann-num')
-      o.numDom = nums.length
-      o.numSamples = []
-      for (var m = 0; m < nums.length && m < 14; m++) {
-        var cs = getComputedStyle(nums[m]), rr = nums[m].getBoundingClientRect()
-        o.numSamples.push({ idx: nums[m].getAttribute('data-ann-index'), color: cs.color, bg: cs.backgroundColor, h: Math.round(rr.height), vis: (nums[m].offsetParent !== null), pCls: String((nums[m].parentElement && nums[m].parentElement.className) || '').slice(0, 50) })
-      }
-      o.hlSize = (window.CSS && CSS.highlights) ? CSS.highlights.size : -1
-      o.hlNames = (window.CSS && CSS.highlights) ? Array.from(CSS.highlights.keys()).slice(0, 24) : []
-      o.rowsMounted = document.querySelectorAll('[data-chat-anchor-key]').length
-      o.bucketMatched = (typeof matched === 'string') ? matched : 'none'
-      // 「到不了位置」的直接量化：每条批注的 seqKey，此刻在不在已挂载的行里？
-      //   盘上 locFail 已出现 row:'no-row' ⇒ 怀疑是虚拟列表没挂那一行，不是定位算错。这里把它数出来。
-      try {
-        var allK = {}, samp = []
-        document.querySelectorAll('[data-chat-anchor-key]').forEach(function (el, ix) {
-          var v = el.getAttribute('data-chat-anchor-key')
-          allK[v] = 1
-          if (ix < 6) samp.push(v)
-        })
-        o.anchorKeySamples = samp
-        o.itemMatch = arr.slice(0, 24).map(function (x) {
-          var sk = String((x && x.seqKey) || '')
-          var ex = !!allK[sk], tl = 0
-          if (!ex) { for (var kk in allK) { if (String(kk).slice(-sk.length) === sk || sk.slice(-String(kk).length) === String(kk)) { tl = 1; break } } }
-          return { sk: sk.slice(-30), exact: ex, tail: tl }
-        })
-        o.missN = o.itemMatch.filter(function (m) { return !m.exact && !m.tail }).length
-      } catch (e3) { o.matchErr = String(e3) }
-    } catch (e) { o.renderErr = String(e) }
-    try {
-      // 面板层：把**真实可点结构**交出来（第 2 版点条目就按这个，不猜选择器）
-      o.panelIds = Array.prototype.slice.call(document.querySelectorAll('[id]')).map(function (e) { return e.id }).filter(function (i2) { return /dshap|dsh-ann/i.test(i2) }).slice(0, 30)
-      var cc = {}
-      document.querySelectorAll('[class]').forEach(function (e) {
-        String(e.getAttribute('class') || '').split(/\s+/).forEach(function (c) { if (/dsh-ann|dshap/.test(c)) cc[c] = (cc[c] || 0) + 1 })
-      })
-      o.panelClasses = Object.keys(cc).map(function (k2) { return [k2, cc[k2]] }).sort(function (a, b) { return b[1] - a[1] }).slice(0, 30)
-      var cand = document.querySelectorAll('#dshap-list *, .dshap-item, .dsh-ann-item, [data-ann-index]')
-      var seen = [], out2 = []
-      for (var c2 = 0; c2 < cand.length && out2.length < 12; c2++) {
-        var el = cand[c2], sig = el.tagName + '|' + String(el.className).slice(0, 40)
-        if (seen.indexOf(sig) >= 0) continue
-        seen.push(sig)
-        out2.push({ tag: el.tagName, cls: String(el.className).slice(0, 60), n: document.querySelectorAll(el.tagName + (el.className ? '.' + String(el.className).trim().split(/\s+/).join('.') : '')).length, html: (el.outerHTML || '').slice(0, 110) })
-      }
-      o.clickCands = out2
-    } catch (e) { o.panelErr = String(e) }
-    try {
-      var dk = ['dshap.diag.last', 'dshap.warmDb', 'dshap.locDrift', 'dshap.locFail', 'dshap.jumpTrace', 'dshap.harvestStat']
-      o.diag = {}
-      for (var d2 = 0; d2 < dk.length; d2++) { var v = localStorage.getItem(dk[d2]); o.diag[dk[d2]] = v ? v.slice(0, 300) : null }
-    } catch (e) { o.diagErr = String(e) }
-    return o
-  }
-  function post (path, obj) {
-    return fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(obj) })
-      .then(function (r) { fails = 0; return r }).catch(function (e) { throw e })
-  }
-  function tick () {
-    try { if (localStorage.getItem('dshap.beacon') === 'off') return } catch (_) {}
-    if (Date.now() < sleepUntil) return
-    fetch(BASE + '/cmd').then(function (r) { return r.json() }).then(function (cmd) {
-      if (cmd && cmd.act === 'ping') { post('/result', { act: 'pong', ts: Date.now() }) }
-    }).catch(function () {
-      fails++
-      if (fails >= 3) { sleepUntil = Date.now() + 60000; fails = 0 }
-    })
-    post('/state', shape()).catch(function () {
-      fails++
-      if (fails >= 3) { sleepUntil = Date.now() + 60000; fails = 0 }
-    })
-  }
-  setInterval(tick, 3000)
-  try { setTimeout(tick, 1200) } catch (_) {}
-  try { console.log('[回传探针] 已挂：每 3 秒 POST ' + BASE + '/state（关：__dshapBeaconOff()）') } catch (_) {}
-})()
